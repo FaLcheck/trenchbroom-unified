@@ -228,9 +228,9 @@ target_link_libraries(TbMdlLib
   PRIVATE
     CompilerConfig
     PrecompileStdHeaders
-    LinearMath
-    BulletCollision
     BulletDynamics
+    BulletCollision
+    LinearMath
     assimp
     miniz
     tinyxml2::tinyxml2
