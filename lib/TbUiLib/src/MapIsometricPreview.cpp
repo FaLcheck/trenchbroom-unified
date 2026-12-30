@@ -103,7 +103,7 @@ std::string readFileContents(const std::filesystem::path& path)
  */
 bool isSkyMaterial(const std::string& materialName)
 {
-  static const auto skyPattern = std::regex{"sky", std::regex::constants::icase};
+  static const auto skyPattern = std::regex{"sky", std::regex::icase};
 
   return std::regex_search(materialName, skyPattern);
 }
