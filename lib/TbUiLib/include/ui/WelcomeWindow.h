@@ -29,6 +29,7 @@
 #include <list>
 #include <optional>
 
+class QPushButton;
 class QShowEvent;
 class QToolButton;
 
@@ -45,6 +46,7 @@ private:
 
   AppInfoPanel* m_appInfoPanel = nullptr;
   RecentDocumentListBox* m_recentDocumentListBox = nullptr;
+  QPushButton* m_openOtherDocumentButton = nullptr;
 
   QFutureWatcher<QImage>* m_previewWatcher = nullptr;
   std::optional<std::filesystem::path> m_previewPath;
@@ -63,6 +65,7 @@ private:
 
   void updateMapPreview();
   void mapPreviewReady();
+  void applyMapPreview(const QImage& image);
 
   QToolButton* createSortButton(
     const QString& text, RecentDocumentListBox::SortMode sortMode, QWidget* parent);

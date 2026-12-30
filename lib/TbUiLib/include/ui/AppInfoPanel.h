@@ -20,6 +20,7 @@
 #pragma once
 
 #include <QImage>
+#include <QString>
 #include <QWidget>
 
 class QLabel;
@@ -35,8 +36,15 @@ class AppInfoPanel : public QWidget
 public:
   explicit AppInfoPanel(AppController& appController, QWidget* parent = nullptr);
 
-  /** Shows the given map preview in place of the header area. */
-  void setMapPreview(const QImage& image);
+  /**
+   * Shows the given map preview in place of the header area, with the file name
+   * caption and the last save time and file size below the preview.
+   */
+  void setMapPreview(
+    const QImage& image,
+    const QString& fileName,
+    const QString& lastSaved,
+    const QString& fileSize);
 
   /** Hides the map preview and restores the plain header layout. */
   void clearMapPreview();
@@ -44,7 +52,11 @@ public:
 private:
   void versionInfoClicked();
 
+  QWidget* m_previewWidget = nullptr;
   QLabel* m_previewLabel = nullptr;
+  QLabel* m_previewNameLabel = nullptr;
+  QLabel* m_lastSavedLabel = nullptr;
+  QLabel* m_fileSizeLabel = nullptr;
 };
 
 } // namespace tb::ui

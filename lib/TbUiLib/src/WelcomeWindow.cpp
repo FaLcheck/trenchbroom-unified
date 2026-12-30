@@ -25,6 +25,7 @@
 #include <QFileDialog>
 #include <QFont>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QToolButton>
@@ -130,10 +131,13 @@ QWidget* WelcomeWindow::createAppPanel()
   createNewDocumentButton->setFont(makeActionButtonFont(createNewDocumentButton->font()));
   createNewDocumentButton->setToolTip("Create a new map document");
   createNewDocumentButton->setFocusPolicy(Qt::NoFocus);
+  createNewDocumentButton->setProperty("tbControlRole", "action");
   auto* openOtherDocumentButton = new QPushButton{"BROWSE", appPanel};
   openOtherDocumentButton->setFont(makeActionButtonFont(openOtherDocumentButton->font()));
   openOtherDocumentButton->setToolTip("Open an existing map document");
   openOtherDocumentButton->setFocusPolicy(Qt::NoFocus);
+  openOtherDocumentButton->setProperty("tbControlRole", "action");
+  m_openOtherDocumentButton = openOtherDocumentButton;
 
   connect(
     createNewDocumentButton,
@@ -154,6 +158,7 @@ QWidget* WelcomeWindow::createAppPanel()
   auto* newProject = new QPushButton{tr("NEW PROJECT"), appPanel};
   newProject->setFont(makeActionButtonFont(newProject->font()));
   newProject->setFocusPolicy(Qt::NoFocus);
+  newProject->setProperty("tbControlRole", "action");
   connect(
     newProject, &QPushButton::clicked, this, [this]() { m_appController.newProject(); });
   buttonLayout->addWidget(newProject);
@@ -164,9 +169,13 @@ QWidget* WelcomeWindow::createAppPanel()
   assetLibrary->setToolTip(
     tr("Create, inspect or rescan an asset library without opening a project"));
   assetLibrary->setFocusPolicy(Qt::NoFocus);
-  connect(assetLibrary, &QPushButton::clicked, this, [this]() {
+  assetLibrary->setProperty("tbControlRole", "action");
+  connect(assetLibrary, &QPushButton::clicked, this, [this, assetLibrary]() {
+    // Keep the pressed look for as long as the dialog it opened is showing.
+    assetLibrary->setChecked(true);
     auto window = AssetLibraryWindow{this};
     window.exec();
+    assetLibrary->setChecked(false);
   });
   buttonLayout->addWidget(assetLibrary);
   buttonLayout->addWidget(openOtherDocumentButton);
@@ -201,9 +210,13 @@ QWidget* WelcomeWindow::createRecentDocumentsPanel()
     LayoutConstants::MediumVMargin);
   sortLayout->addStretch();
 
+  auto* sortedByLabel = new QLabel{tr("Sorted by:"), panel};
+  setInfoStyle(sortedByLabel);
+  sortLayout->addWidget(sortedByLabel);
+
   const auto sortButtons = std::array{
     std::pair{QStringLiteral("Name"), RecentDocumentListBox::SortMode::Name},
-    std::pair{QStringLiteral("Last save"), RecentDocumentListBox::SortMode::LastSave},
+    std::pair{QStringLiteral("Last Save"), RecentDocumentListBox::SortMode::LastSave},
     std::pair{QStringLiteral("File Size"), RecentDocumentListBox::SortMode::FileSize},
   };
 
@@ -228,7 +241,13 @@ QToolButton* WelcomeWindow::createSortButton(
   auto* button = new QToolButton{parent};
   button->setText(text);
   button->setCheckable(true);
-  button->setProperty("tbControlRole", "chip");
+  button->setProperty("tbControlRole", "sort");
+  auto font = button->font();
+  if (font.pointSize() > 0)
+  {
+    font.setPointSize(font.pointSize() - 1);
+  }
+  button->setFont(font);
   connect(
     button, &QToolButton::toggled, this, [this, button, sortMode](const bool checked) {
       if (checked)
@@ -268,7 +287,7 @@ void WelcomeWindow::updateMapPreview()
     {
       m_previewCache.splice(m_previewCache.end(), m_previewCache, it);
       m_previewPath = *selectedDocument;
-      m_appInfoPanel->setMapPreview(m_previewCache.back().second);
+      applyMapPreview(m_previewCache.back().second);
       return;
     }
   }
@@ -317,12 +336,29 @@ void WelcomeWindow::mapPreviewReady()
   const auto selectedDocument = m_recentDocumentListBox->selectedDocument();
   if (selectedDocument && m_previewPath && *selectedDocument == *m_previewPath)
   {
-    m_appInfoPanel->setMapPreview(image);
+    applyMapPreview(image);
   }
   else
   {
     m_appInfoPanel->clearMapPreview();
   }
+}
+
+void WelcomeWindow::applyMapPreview(const QImage& image)
+{
+  const auto stats = m_recentDocumentListBox->selectedDocumentStats();
+  if (!stats)
+  {
+    m_appInfoPanel->clearMapPreview();
+    return;
+  }
+
+  m_appInfoPanel->setMapPreview(
+    image,
+    pathAsQString(stats->path.filename()),
+    stats->statsValid ? RecentDocumentListBox::formatLastSave(stats->lastSave)
+                      : QString{},
+    stats->statsValid ? RecentDocumentListBox::formatFileSize(stats->size) : QString{});
 }
 
 void WelcomeWindow::createNewDocument()
@@ -335,11 +371,20 @@ void WelcomeWindow::createNewDocument()
 
 void WelcomeWindow::openOtherDocument()
 {
+  // Keep the pressed look for as long as the file dialog it opened is showing.
+  if (m_openOtherDocumentButton)
+  {
+    m_openOtherDocumentButton->setChecked(true);
+  }
   const auto pathStr = QFileDialog::getOpenFileName(
     nullptr,
     tr("Open Map"),
     fileDialogDefaultDirectory(FileDialogDir::Map),
     "Map files (*.map);;Any files (*.*)");
+  if (m_openOtherDocumentButton)
+  {
+    m_openOtherDocumentButton->setChecked(false);
+  }
   const auto path = pathFromQString(pathStr);
 
   if (!path.empty())

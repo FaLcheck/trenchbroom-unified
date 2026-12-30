@@ -79,6 +79,18 @@ public:
    */
   std::optional<std::filesystem::path> selectedDocument() const;
 
+  /**
+   * Returns the stats of the currently selected document, or no value if no document is
+   * selected.
+   */
+  std::optional<DocumentStats> selectedDocumentStats() const;
+
+  /** Formats a file size for display, e.g. "1.2 MB". */
+  static QString formatFileSize(uintmax_t size);
+
+  /** Formats a last save time for display, e.g. "12/30/26 9:28 PM". */
+  static QString formatLastSave(std::filesystem::file_time_type lastSave);
+
 private slots:
   void recentDocumentsDidChange();
 

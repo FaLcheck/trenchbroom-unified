@@ -303,6 +303,12 @@ QPushButton:disabled {
   color: @tb-disabled-text;
 }
 
+/* Primary launch actions (welcome window): generous inner padding so the
+   label's guard field reads wider than the gap between adjacent buttons. */
+QPushButton[tbControlRole="action"] {
+  padding: 4px 16px;
+}
+
 QToolButton {
   background: transparent;
   border: 1px solid transparent;
@@ -352,6 +358,28 @@ QToolButton[tbControlRole="chip"] {
   border-radius: 5px;
   min-height: 22px;
   padding: 0 8px;
+}
+
+/* Inline sort toggles: quiet text until hovered, a visible affordance on
+   hover, and an outlined chip only while the sort is active. */
+QToolButton[tbControlRole="sort"] {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  min-height: 18px;
+  padding: 0 4px;
+  color: @tb-secondary-text;
+}
+
+QToolButton[tbControlRole="sort"]:hover {
+  background: @tb-hover-background;
+  color: @tb-text;
+}
+
+QToolButton[tbControlRole="sort"]:checked {
+  background: @tb-hover-background;
+  border-color: @tb-border;
+  color: @tb-text;
 }
 
 /* Solid surface keeps controls readable above map grids and rendered images. */

@@ -43,6 +43,7 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -95,12 +96,29 @@ std::string readFileContents(const std::filesystem::path& path)
   }
 }
 
+/**
+ * Returns whether the given material name marks sky. Sky brushes form the map's
+ * backdrop shell rather than playable geometry; drawing them encloses the preview
+ * like a closed box, so they are skipped.
+ */
+bool isSkyMaterial(const std::string& materialName)
+{
+  static const auto skyPattern = std::regex{"sky", std::regex::constants::icase};
+
+  return std::regex_search(materialName, skyPattern);
+}
+
 void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
 {
   if (const auto* brushNode = dynamic_cast<const mdl::BrushNode*>(&node))
   {
     for (const auto& face : brushNode->brush().faces())
     {
+      if (isSkyMaterial(face.materialName()))
+      {
+        continue;
+      }
+
       const auto& polygon = face.polygon();
       if (polygon.vertices().size() < 3)
       {

@@ -102,7 +102,7 @@ ThemeTokens makeSystemThemeTokens(const QPalette& palette)
 
   tokens.text = palette.color(QPalette::Active, QPalette::WindowText);
   tokens.secondaryText = blend(tokens.windowBackground, tokens.text, 0.68);
-  tokens.tertiaryText = blend(tokens.windowBackground, tokens.text, 0.45);
+  tokens.tertiaryText = blend(tokens.windowBackground, tokens.text, 0.32);
   tokens.disabledText = palette.color(QPalette::Disabled, QPalette::WindowText);
   tokens.inverseText = palette.color(QPalette::Active, QPalette::HighlightedText);
 

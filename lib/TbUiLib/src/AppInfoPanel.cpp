@@ -21,6 +21,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFont>
 #include <QLabel>
 #include <QPixmap>
 #include <QString>
@@ -49,11 +50,45 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   : QWidget{parent}
 {
   // The header area shows an isometric preview of the selected recent document, or
-  // nothing when no document is selected.
+  // nothing when no document is selected. Caption above and file stats below stay
+  // de-emphasized so the preview image keeps the attention.
+  auto* previewHeader = new QLabel{tr("Map preview"), this};
+  setTertiaryStyle(previewHeader);
+
+  m_previewNameLabel = new QLabel{this};
+  setTertiaryStyle(m_previewNameLabel);
+  auto nameFont = m_previewNameLabel->font();
+  nameFont.setWeight(QFont::DemiBold);
+  m_previewNameLabel->setFont(nameFont);
+
   m_previewLabel = new QLabel{this};
   m_previewLabel->setFixedSize(PreviewSize, PreviewSize);
   m_previewLabel->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
   m_previewLabel->setScaledContents(true);
+
+  m_lastSavedLabel = new QLabel{this};
+  setTertiaryStyle(m_lastSavedLabel);
+
+  m_fileSizeLabel = new QLabel{this};
+  setTertiaryStyle(m_fileSizeLabel);
+
+  auto* previewFooter = new QHBoxLayout{};
+  previewFooter->setContentsMargins(0, 0, 0, 0);
+  previewFooter->setSpacing(0);
+  previewFooter->addWidget(m_lastSavedLabel);
+  previewFooter->addStretch();
+  previewFooter->addWidget(m_fileSizeLabel);
+
+  auto* previewLayout = new QVBoxLayout{};
+  previewLayout->setContentsMargins(0, 0, 0, 0);
+  previewLayout->setSpacing(2);
+  previewLayout->addWidget(previewHeader, 0, Qt::AlignLeft);
+  previewLayout->addWidget(m_previewNameLabel, 0, Qt::AlignLeft);
+  previewLayout->addWidget(m_previewLabel, 0, Qt::AlignHCenter);
+  previewLayout->addLayout(previewFooter);
+
+  m_previewWidget = new QWidget{this};
+  m_previewWidget->setLayout(previewLayout);
 
   auto* appName = new QLabel{tr("TrenchBroom"), this};
   setHeaderStyle(appName);
@@ -96,7 +131,7 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   layout->setContentsMargins(20, 20, 20, 20);
   layout->setSpacing(2);
   layout->addStretch();
-  layout->addWidget(m_previewLabel, 0, Qt::AlignHCenter);
+  layout->addWidget(m_previewWidget, 0, Qt::AlignHCenter);
   layout->addWidget(appName, 0, Qt::AlignHCenter);
   layout->addWidget(appLine);
   layout->addWidget(appClaim, 0, Qt::AlignHCenter);
@@ -106,15 +141,29 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   layout->addStretch();
 
   setLayout(layout);
+
+  clearMapPreview();
 }
 
-void AppInfoPanel::setMapPreview(const QImage& image)
+void AppInfoPanel::setMapPreview(
+  const QImage& image,
+  const QString& fileName,
+  const QString& lastSaved,
+  const QString& fileSize)
 {
+  m_previewWidget->show();
+  m_previewNameLabel->setText(fileName);
+  m_lastSavedLabel->setText(lastSaved);
+  m_fileSizeLabel->setText(fileSize);
   m_previewLabel->setPixmap(QPixmap::fromImage(image));
 }
 
 void AppInfoPanel::clearMapPreview()
 {
+  m_previewWidget->hide();
+  m_previewNameLabel->setText({});
+  m_lastSavedLabel->setText({});
+  m_fileSizeLabel->setText({});
   m_previewLabel->setPixmap(QPixmap{});
 }
 

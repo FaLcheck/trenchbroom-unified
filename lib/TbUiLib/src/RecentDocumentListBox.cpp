@@ -31,6 +31,7 @@
 #include "ui/ViewConstants.h"
 
 #include "kd/contracts.h"
+#include "kd/range_utils.h"
 
 #include <algorithm>
 #include <cassert>
@@ -57,12 +58,6 @@ RecentDocumentListBox::DocumentStats makeDocumentStats(const std::filesystem::pa
   stats.statsValid = !error;
 
   return stats;
-}
-
-QString formatFileSize(const uintmax_t size)
-{
-  return QLocale::system().formattedDataSize(
-    qint64(size), 1, QLocale::DataSizeTraditionalFormat);
 }
 
 } // namespace
@@ -98,9 +93,23 @@ void RecentDocumentListBox::setSortMode(const SortMode sortMode)
     return;
   }
 
+  // Reloading rebuilds the list items, which drops the selection. Keep the selected
+  // document across the sort change so the preview and highlight survive.
+  const auto selected = selectedDocument();
+
   m_sortMode = sortMode;
   rebuildDisplayedDocuments();
   reload();
+
+  if (selected)
+  {
+    const auto row = kdl::index_of(
+      m_displayedDocuments, [&](const auto& stats) { return stats.path == *selected; });
+    if (row)
+    {
+      setCurrentRow(int(*row));
+    }
+  }
 }
 
 RecentDocumentListBox::SortMode RecentDocumentListBox::sortMode() const
@@ -110,12 +119,38 @@ RecentDocumentListBox::SortMode RecentDocumentListBox::sortMode() const
 
 std::optional<std::filesystem::path> RecentDocumentListBox::selectedDocument() const
 {
+  const auto stats = selectedDocumentStats();
+  if (!stats)
+  {
+    return std::nullopt;
+  }
+  return stats->path;
+}
+
+std::optional<RecentDocumentListBox::DocumentStats> RecentDocumentListBox::
+  selectedDocumentStats() const
+{
   const auto row = currentRow();
   if (row < 0 || size_t(row) >= m_displayedDocuments.size())
   {
     return std::nullopt;
   }
-  return m_displayedDocuments[size_t(row)].path;
+  return m_displayedDocuments[size_t(row)];
+}
+
+QString RecentDocumentListBox::formatFileSize(const uintmax_t size)
+{
+  return QLocale::system().formattedDataSize(
+    qint64(size), 1, QLocale::DataSizeTraditionalFormat);
+}
+
+QString RecentDocumentListBox::formatLastSave(
+  const std::filesystem::file_time_type lastSave)
+{
+  const auto lastSaveDate = QDateTime::fromSecsSinceEpoch(qint64(
+    std::chrono::duration_cast<std::chrono::seconds>(lastSave.time_since_epoch())
+      .count()));
+  return QLocale::system().toString(lastSaveDate, QLocale::ShortFormat);
 }
 
 void RecentDocumentListBox::recentDocumentsDidChange()
@@ -180,12 +215,9 @@ QString RecentDocumentListBox::tooltip(const size_t index) const
     return {};
   }
 
-  const auto lastSave = QDateTime::fromSecsSinceEpoch(qint64(
-    std::chrono::duration_cast<std::chrono::seconds>(stats.lastSave.time_since_epoch())
-      .count()));
   return QObject::tr("%1\nLast saved: %2")
     .arg(formatFileSize(stats.size))
-    .arg(QLocale::system().toString(lastSave, QLocale::ShortFormat));
+    .arg(formatLastSave(stats.lastSave));
 }
 
 void RecentDocumentListBox::rebuildDisplayedDocuments()
