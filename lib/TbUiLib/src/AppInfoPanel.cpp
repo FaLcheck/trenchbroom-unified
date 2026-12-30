@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QLabel>
+#include <QPixmap>
 #include <QString>
 #include <QStringBuilder>
 #include <QVBoxLayout>
@@ -37,13 +38,22 @@
 
 namespace tb::ui
 {
+namespace
+{
+
+constexpr auto PreviewSize = 256;
+
+} // namespace
 
 AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   : QWidget{parent}
 {
-  auto appIconImage = loadPixmap("AppIcon.png");
-  auto* appIcon = new QLabel{this};
-  appIcon->setPixmap(appIconImage);
+  // The header area shows an isometric preview of the selected recent document, or
+  // nothing when no document is selected.
+  m_previewLabel = new QLabel{this};
+  m_previewLabel->setFixedSize(PreviewSize, PreviewSize);
+  m_previewLabel->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+  m_previewLabel->setScaledContents(true);
 
   auto* appName = new QLabel{tr("TrenchBroom"), this};
   setHeaderStyle(appName);
@@ -86,7 +96,7 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   layout->setContentsMargins(20, 20, 20, 20);
   layout->setSpacing(2);
   layout->addStretch();
-  layout->addWidget(appIcon, 0, Qt::AlignHCenter);
+  layout->addWidget(m_previewLabel, 0, Qt::AlignHCenter);
   layout->addWidget(appName, 0, Qt::AlignHCenter);
   layout->addWidget(appLine);
   layout->addWidget(appClaim, 0, Qt::AlignHCenter);
@@ -96,6 +106,16 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   layout->addStretch();
 
   setLayout(layout);
+}
+
+void AppInfoPanel::setMapPreview(const QImage& image)
+{
+  m_previewLabel->setPixmap(QPixmap::fromImage(image));
+}
+
+void AppInfoPanel::clearMapPreview()
+{
+  m_previewLabel->setPixmap(QPixmap{});
 }
 
 void AppInfoPanel::versionInfoClicked()

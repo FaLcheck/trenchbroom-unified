@@ -76,6 +76,7 @@ const auto ThemeTokenEntries = std::array{
   ThemeTokenEntry{"focusBorder", &ThemeTokens::focusBorder},
   ThemeTokenEntry{"text", &ThemeTokens::text},
   ThemeTokenEntry{"secondaryText", &ThemeTokens::secondaryText},
+  ThemeTokenEntry{"tertiaryText", &ThemeTokens::tertiaryText},
   ThemeTokenEntry{"disabledText", &ThemeTokens::disabledText},
   ThemeTokenEntry{"inverseText", &ThemeTokens::inverseText},
   ThemeTokenEntry{"accent", &ThemeTokens::accent},

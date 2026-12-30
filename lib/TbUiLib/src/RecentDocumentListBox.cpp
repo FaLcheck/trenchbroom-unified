@@ -19,38 +19,114 @@
 
 #include "ui/RecentDocumentListBox.h"
 
+#include <QDateTime>
+#include <QFont>
+#include <QLocale>
+#include <QString>
+
 #include "ui/ImageUtils.h"
 #include "ui/QPathUtils.h"
+#include "ui/QStyleUtils.h"
 #include "ui/RecentDocuments.h"
+#include "ui/ViewConstants.h"
 
 #include "kd/contracts.h"
 
+#include <algorithm>
 #include <cassert>
+#include <system_error>
 
 namespace tb::ui
 {
+namespace
+{
+
+RecentDocumentListBox::DocumentStats makeDocumentStats(const std::filesystem::path& path)
+{
+  auto stats = RecentDocumentListBox::DocumentStats{};
+  stats.path = path;
+
+  auto error = std::error_code{};
+  const auto lastSave = std::filesystem::last_write_time(path, error);
+  if (!error)
+  {
+    stats.lastSave = lastSave;
+  }
+  error.clear();
+  stats.size = std::filesystem::file_size(path, error);
+  stats.statsValid = !error;
+
+  return stats;
+}
+
+QString formatFileSize(const uintmax_t size)
+{
+  return QLocale::system().formattedDataSize(
+    qint64(size), 1, QLocale::DataSizeTraditionalFormat);
+}
+
+} // namespace
+
 RecentDocumentListBox::RecentDocumentListBox(
   RecentDocuments& recentDocuments, QWidget* parent)
   : ImageListBox{"No Recent Documents", true, parent}
   , m_recentDocuments{recentDocuments}
   , m_documentIcon{loadPixmap("DocIcon.png")}
 {
+  // Increase the vertical spacing between documents so each entry reads as its own row.
+  setItemMargins(
+    QMargins{
+      LayoutConstants::MediumHMargin,
+      LayoutConstants::NarrowVMargin * 3,
+      LayoutConstants::MediumHMargin,
+      LayoutConstants::NarrowVMargin * 3});
+
   connect(
     &m_recentDocuments,
     &RecentDocuments::didChange,
     this,
     &RecentDocumentListBox::recentDocumentsDidChange);
+
+  rebuildDisplayedDocuments();
   reload();
+}
+
+void RecentDocumentListBox::setSortMode(const SortMode sortMode)
+{
+  if (m_sortMode == sortMode)
+  {
+    return;
+  }
+
+  m_sortMode = sortMode;
+  rebuildDisplayedDocuments();
+  reload();
+}
+
+RecentDocumentListBox::SortMode RecentDocumentListBox::sortMode() const
+{
+  return m_sortMode;
+}
+
+std::optional<std::filesystem::path> RecentDocumentListBox::selectedDocument() const
+{
+  const auto row = currentRow();
+  if (row < 0 || size_t(row) >= m_displayedDocuments.size())
+  {
+    return std::nullopt;
+  }
+  return m_displayedDocuments[size_t(row)].path;
 }
 
 void RecentDocumentListBox::recentDocumentsDidChange()
 {
+  rebuildDisplayedDocuments();
   reload();
 }
 
 size_t RecentDocumentListBox::itemCount() const
 {
-  return m_recentDocuments.recentDocuments().size();
+  return m_displayedDocuments.size();
 }
 
 QPixmap RecentDocumentListBox::image(const size_t /* index */) const
@@ -60,27 +136,101 @@ QPixmap RecentDocumentListBox::image(const size_t /* index */) const
 
 QString RecentDocumentListBox::title(const size_t index) const
 {
-  const auto& recentDocuments = m_recentDocuments.recentDocuments();
-  contract_assert(index < recentDocuments.size());
-
-  return pathAsQString(recentDocuments[index].filename());
+  contract_assert(index < m_displayedDocuments.size());
+  return pathAsQString(m_displayedDocuments[index].path.filename());
 }
 
 QString RecentDocumentListBox::subtitle(const size_t index) const
 {
-  const auto& recentDocuments = m_recentDocuments.recentDocuments();
-  contract_assert(index < recentDocuments.size());
-
-  return pathAsQString(recentDocuments[index]);
+  contract_assert(index < m_displayedDocuments.size());
+  return pathAsQString(m_displayedDocuments[index].path);
 }
 
 void RecentDocumentListBox::doubleClicked(const size_t index)
 {
-  const auto& recentDocuments = m_recentDocuments.recentDocuments();
-  if (index < recentDocuments.size())
+  if (index < m_displayedDocuments.size())
   {
-    const auto& documentPath = recentDocuments[index];
-    emit loadRecentDocument(documentPath);
+    emit loadRecentDocument(m_displayedDocuments[index].path);
+  }
+}
+
+void RecentDocumentListBox::styleTitleLabel(QWidget* label) const
+{
+  auto font = label->font();
+  if (font.pointSize() > 0)
+  {
+    font.setPointSize(font.pointSize() + 1);
+  }
+  font.setWeight(QFont::DemiBold);
+  label->setFont(font);
+}
+
+void RecentDocumentListBox::styleSubtitleLabel(QWidget* label) const
+{
+  setTertiaryStyle(label);
+}
+
+QString RecentDocumentListBox::tooltip(const size_t index) const
+{
+  contract_assert(index < m_displayedDocuments.size());
+
+  const auto& stats = m_displayedDocuments[index];
+  if (!stats.statsValid)
+  {
+    return {};
+  }
+
+  const auto lastSave = QDateTime::fromSecsSinceEpoch(qint64(
+    std::chrono::duration_cast<std::chrono::seconds>(stats.lastSave.time_since_epoch())
+      .count()));
+  return QObject::tr("%1\nLast saved: %2")
+    .arg(formatFileSize(stats.size))
+    .arg(QLocale::system().toString(lastSave, QLocale::ShortFormat));
+}
+
+void RecentDocumentListBox::rebuildDisplayedDocuments()
+{
+  const auto& recentDocuments = m_recentDocuments.recentDocuments();
+
+  m_displayedDocuments.clear();
+  m_displayedDocuments.reserve(recentDocuments.size());
+  for (const auto& path : recentDocuments)
+  {
+    m_displayedDocuments.push_back(makeDocumentStats(path));
+  }
+
+  const auto byName = [](const DocumentStats& lhs, const DocumentStats& rhs) {
+    return pathAsQString(lhs.path.filename()).toLower()
+           < pathAsQString(rhs.path.filename()).toLower();
+  };
+  const auto byLastSave = [&byName](const DocumentStats& lhs, const DocumentStats& rhs) {
+    if (lhs.lastSave != rhs.lastSave)
+    {
+      return lhs.lastSave > rhs.lastSave;
+    }
+    return byName(lhs, rhs);
+  };
+  const auto byFileSize = [&byName](const DocumentStats& lhs, const DocumentStats& rhs) {
+    if (lhs.size != rhs.size)
+    {
+      return lhs.size > rhs.size;
+    }
+    return byName(lhs, rhs);
+  };
+
+  switch (m_sortMode)
+  {
+  case SortMode::Name:
+    std::ranges::stable_sort(m_displayedDocuments, byName);
+    break;
+  case SortMode::LastSave:
+    std::ranges::stable_sort(m_displayedDocuments, byLastSave);
+    break;
+  case SortMode::FileSize:
+    std::ranges::stable_sort(m_displayedDocuments, byFileSize);
+    break;
+  case SortMode::Recent:
+    break;
   }
 }
 

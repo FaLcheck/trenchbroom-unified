@@ -22,6 +22,7 @@
     "focusBorder": "#007fd4",
     "text": "#cccccc",
     "secondaryText": "#9d9d9d",
+    "tertiaryText": "#696969",
     "disabledText": "#656565",
     "inverseText": "#ffffff",
     "accent": "#0078d4",

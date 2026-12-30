@@ -52,6 +52,16 @@ public:
 private:
   ControlListBoxItemRenderer* createItemRenderer(QWidget* parent, size_t index) override;
 
+protected:
+  /** Allows subclasses to customize the title label widget of each item. */
+  virtual void styleTitleLabel(QWidget* label) const;
+
+  /** Allows subclasses to customize the subtitle label widget of each item. */
+  virtual void styleSubtitleLabel(QWidget* label) const;
+
+  /** Returns the tooltip for the given item, or an empty string for no tooltip. */
+  virtual QString tooltip(size_t index) const;
+
 private:
   friend class ImageListBoxItemRenderer;
 

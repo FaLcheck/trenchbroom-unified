@@ -191,6 +191,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/LimitedKeySequenceEdit.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MapCommandSurface.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MapDocumentActionCache.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MapIsometricPreview.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MapSettingsDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MapView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MapView2D.cpp
@@ -505,6 +506,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapEditorView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapCommandSurface.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapDocumentActionCache.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapIsometricPreview.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapSettingsDialog.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/MapView2D.h

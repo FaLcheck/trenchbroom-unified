@@ -74,6 +74,9 @@ void ImageListBoxItemRenderer::updateItem()
     m_titleLabel->setText(listBox->title(m_index));
     m_subtitleLabel->setText(listBox->subtitle(m_index));
     m_imageLabel->setPixmap(listBox->image(m_index));
+    listBox->styleTitleLabel(m_titleLabel);
+    listBox->styleSubtitleLabel(m_subtitleLabel);
+    setToolTip(listBox->tooltip(m_index));
   }
 }
 
@@ -87,6 +90,15 @@ ControlListBoxItemRenderer* ImageListBox::createItemRenderer(
 {
   return new ImageListBoxItemRenderer{
     title(index), subtitle(index), image(index), parent};
+}
+
+void ImageListBox::styleTitleLabel(QWidget* /* label */) const {}
+
+void ImageListBox::styleSubtitleLabel(QWidget* /* label */) const {}
+
+QString ImageListBox::tooltip(const size_t /* index */) const
+{
+  return {};
 }
 
 QPixmap ImageListBox::image(const size_t /* index */) const

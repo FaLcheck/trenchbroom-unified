@@ -19,16 +19,23 @@
 
 #pragma once
 
+#include <QFutureWatcher>
+#include <QImage>
 #include <QMainWindow>
 
-#include <filesystem>
+#include "ui/RecentDocumentListBox.h"
 
-class QPushButton;
+#include <filesystem>
+#include <list>
+#include <optional>
+
+class QShowEvent;
+class QToolButton;
 
 namespace tb::ui
 {
 class AppController;
-class RecentDocumentListBox;
+class AppInfoPanel;
 
 class WelcomeWindow : public QMainWindow
 {
@@ -36,16 +43,29 @@ class WelcomeWindow : public QMainWindow
 private:
   AppController& m_appController;
 
+  AppInfoPanel* m_appInfoPanel = nullptr;
   RecentDocumentListBox* m_recentDocumentListBox = nullptr;
-  QPushButton* m_createNewDocumentButton = nullptr;
-  QPushButton* m_openOtherDocumentButton = nullptr;
+
+  QFutureWatcher<QImage>* m_previewWatcher = nullptr;
+  std::optional<std::filesystem::path> m_previewPath;
+  std::list<std::pair<std::filesystem::path, QImage>> m_previewCache;
 
 public:
   explicit WelcomeWindow(AppController& appController);
 
+protected:
+  void showEvent(QShowEvent* event) override;
+
 private:
   void createGui();
   QWidget* createAppPanel();
+  QWidget* createRecentDocumentsPanel();
+
+  void updateMapPreview();
+  void mapPreviewReady();
+
+  QToolButton* createSortButton(
+    const QString& text, RecentDocumentListBox::SortMode sortMode, QWidget* parent);
 private slots:
   void createNewDocument();
   void openOtherDocument();

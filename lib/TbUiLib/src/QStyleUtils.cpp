@@ -83,6 +83,15 @@ QWidget* setInfoStyle(QWidget* widget)
   return widget;
 }
 
+QWidget* setTertiaryStyle(QWidget* widget)
+{
+  widget->setFont(QFont{});
+  widget = setSmallStyle(widget);
+
+  setTextRole(*widget, "tertiary");
+  return widget;
+}
+
 QWidget* setSmallStyle(QWidget* widget)
 {
   widget->setAttribute(Qt::WA_MacSmallSize);

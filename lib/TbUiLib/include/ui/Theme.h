@@ -50,6 +50,7 @@ struct ThemeTokens
 
   QColor text;
   QColor secondaryText;
+  QColor tertiaryText;
   QColor disabledText;
   QColor inverseText;
 

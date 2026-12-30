@@ -23,7 +23,11 @@
 
 #include "ui/ImageListBox.h"
 
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <vector>
 
 namespace tb::ui
 {
@@ -32,14 +36,49 @@ class RecentDocuments;
 class RecentDocumentListBox : public ImageListBox
 {
   Q_OBJECT
+public:
+  enum class SortMode
+  {
+    /** Most recently used order, as recorded by the application. */
+    Recent,
+    /** Case-insensitive file name order. */
+    Name,
+    /** Last save time, newest first. */
+    LastSave,
+    /** File size, largest first. */
+    FileSize,
+  };
+
+  struct DocumentStats
+  {
+    std::filesystem::path path;
+    std::filesystem::file_time_type lastSave{};
+    uintmax_t size = 0;
+    bool statsValid = false;
+  };
+
 private:
   RecentDocuments& m_recentDocuments;
 
   QPixmap m_documentIcon;
 
+  SortMode m_sortMode = SortMode::Recent;
+  std::vector<DocumentStats> m_displayedDocuments;
+
 public:
   explicit RecentDocumentListBox(
     RecentDocuments& recentDocuments, QWidget* parent = nullptr);
+
+  /** Sets the sort order of the displayed documents and reloads the list. */
+  void setSortMode(SortMode sortMode);
+  SortMode sortMode() const;
+
+  /**
+   * Returns the path of the currently selected document, or no value if no document is
+   * selected.
+   */
+  std::optional<std::filesystem::path> selectedDocument() const;
+
 private slots:
   void recentDocumentsDidChange();
 
@@ -50,6 +89,12 @@ private:
   QString subtitle(size_t index) const override;
 
   void doubleClicked(size_t index) override;
+
+  void styleTitleLabel(QWidget* label) const override;
+  void styleSubtitleLabel(QWidget* label) const override;
+  QString tooltip(size_t index) const override;
+
+  void rebuildDisplayedDocuments();
 signals:
   void loadRecentDocument(const std::filesystem::path& path);
 };

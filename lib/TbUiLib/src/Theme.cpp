@@ -102,6 +102,7 @@ ThemeTokens makeSystemThemeTokens(const QPalette& palette)
 
   tokens.text = palette.color(QPalette::Active, QPalette::WindowText);
   tokens.secondaryText = blend(tokens.windowBackground, tokens.text, 0.68);
+  tokens.tertiaryText = blend(tokens.windowBackground, tokens.text, 0.45);
   tokens.disabledText = palette.color(QPalette::Disabled, QPalette::WindowText);
   tokens.inverseText = palette.color(QPalette::Active, QPalette::HighlightedText);
 
@@ -237,6 +238,7 @@ bool expandThemeStyleSheet(QString& styleSheet, const ThemeTokens& tokens, QStri
     std::pair{QStringLiteral("@tb-focus-border"), tokens.focusBorder},
     std::pair{QStringLiteral("@tb-text"), tokens.text},
     std::pair{QStringLiteral("@tb-secondary-text"), tokens.secondaryText},
+    std::pair{QStringLiteral("@tb-tertiary-text"), tokens.tertiaryText},
     std::pair{QStringLiteral("@tb-disabled-text"), tokens.disabledText},
     std::pair{QStringLiteral("@tb-inverse-text"), tokens.inverseText},
     std::pair{QStringLiteral("@tb-accent"), tokens.accent},

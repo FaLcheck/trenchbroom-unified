@@ -31,6 +31,9 @@ QWidget* setDefaultStyle(QWidget* widget);
 QWidget* setEmphasizedStyle(QWidget* widget);
 QWidget* setUnemphasizedSTyle(QWidget* widget);
 QWidget* setInfoStyle(QWidget* widget);
+
+/** De-emphasized text for supporting details such as file paths. */
+QWidget* setTertiaryStyle(QWidget* widget);
 QWidget* setSmallStyle(QWidget* widget);
 QWidget* setHeaderStyle(QWidget* widget);
 QWidget* setErrorStyle(QWidget* widget);

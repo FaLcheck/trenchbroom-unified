@@ -20,40 +20,66 @@
 #include "ui/WelcomeWindow.h"
 
 #include <QApplication>
+#include <QButtonGroup>
 #include <QCloseEvent>
 #include <QFileDialog>
+#include <QFont>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QShowEvent>
+#include <QToolButton>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include "ui/AppController.h"
 #include "ui/AppInfoPanel.h"
 #include "ui/AssetLibraryWindow.h"
 #include "ui/BorderLine.h"
 #include "ui/FileDialogDefaultDir.h"
+#include "ui/MapIsometricPreview.h"
 #include "ui/QPathUtils.h"
 #include "ui/QStyleUtils.h"
-#include "ui/RecentDocumentListBox.h"
 #include "ui/ViewConstants.h"
+
+#include <algorithm>
+#include <array>
 
 namespace tb::ui
 {
+namespace
+{
+
+constexpr auto PreviewSize = 256;
+constexpr auto PreviewCacheCapacity = 8;
+
+QFont makeActionButtonFont(QFont font)
+{
+  font.setWeight(QFont::Bold);
+  return font;
+}
+
+} // namespace
 
 WelcomeWindow::WelcomeWindow(AppController& appController)
   : QMainWindow{nullptr, Qt::Dialog} // Qt::Dialog flag centers window on Ubuntu
   , m_appController{appController}
 {
+  m_previewWatcher = new QFutureWatcher<QImage>{this};
+  connect(
+    m_previewWatcher,
+    &QFutureWatcher<QImage>::finished,
+    this,
+    &WelcomeWindow::mapPreviewReady);
+
   createGui();
 }
 
 void WelcomeWindow::createGui()
 {
   setWindowIconTB(this);
-  setWindowTitle("Welcome to ReyondBroom");
+  setWindowTitle("TrenchBroom");
 
   m_recentDocumentListBox =
     new RecentDocumentListBox{m_appController.recentDocuments(), this};
-  m_recentDocumentListBox->setToolTip("Double click on a file to open it");
-  m_recentDocumentListBox->setFixedWidth(300);
   m_recentDocumentListBox->setSizePolicy(
     QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
 
@@ -63,6 +89,13 @@ void WelcomeWindow::createGui()
     this,
     &WelcomeWindow::openDocument);
 
+  // Update the isometric preview when the user selects a document in the list.
+  connect(
+    m_recentDocumentListBox,
+    &RecentDocumentListBox::itemSelectionChanged,
+    this,
+    &WelcomeWindow::updateMapPreview);
+
   auto* innerLayout = new QHBoxLayout{};
   innerLayout->setContentsMargins(QMargins{});
   innerLayout->setSpacing(0);
@@ -71,7 +104,7 @@ void WelcomeWindow::createGui()
 
   innerLayout->addWidget(appPanel, 0, Qt::AlignTop);
   innerLayout->addWidget(new BorderLine{BorderLine::Direction::Vertical, 1, this}, 0);
-  innerLayout->addWidget(m_recentDocumentListBox, 1);
+  innerLayout->addWidget(createRecentDocumentsPanel(), 1);
 
   auto* container = new QWidget{this};
   auto* outerLayout = new QVBoxLayout{};
@@ -91,20 +124,24 @@ QWidget* WelcomeWindow::createAppPanel()
 {
   auto* appPanel = new QWidget{this};
   auto* infoPanel = new AppInfoPanel{m_appController, appPanel};
+  m_appInfoPanel = infoPanel;
 
-  m_createNewDocumentButton = new QPushButton{"New map...", appPanel};
-  m_createNewDocumentButton->setToolTip("Create a new map document");
-  m_createNewDocumentButton->setDefault(true);
-  m_openOtherDocumentButton = new QPushButton{"Browse...", appPanel};
-  m_openOtherDocumentButton->setToolTip("Open an existing map document");
+  auto* createNewDocumentButton = new QPushButton{"NEW MAP", appPanel};
+  createNewDocumentButton->setFont(makeActionButtonFont(createNewDocumentButton->font()));
+  createNewDocumentButton->setToolTip("Create a new map document");
+  createNewDocumentButton->setFocusPolicy(Qt::NoFocus);
+  auto* openOtherDocumentButton = new QPushButton{"BROWSE", appPanel};
+  openOtherDocumentButton->setFont(makeActionButtonFont(openOtherDocumentButton->font()));
+  openOtherDocumentButton->setToolTip("Open an existing map document");
+  openOtherDocumentButton->setFocusPolicy(Qt::NoFocus);
 
   connect(
-    m_createNewDocumentButton,
+    createNewDocumentButton,
     &QPushButton::clicked,
     this,
     &WelcomeWindow::createNewDocument);
   connect(
-    m_openOtherDocumentButton,
+    openOtherDocumentButton,
     &QPushButton::clicked,
     this,
     &WelcomeWindow::openOtherDocument);
@@ -113,22 +150,26 @@ QWidget* WelcomeWindow::createAppPanel()
   buttonLayout->setContentsMargins(0, 0, 0, 0);
   buttonLayout->setSpacing(LayoutConstants::WideHMargin);
   buttonLayout->addStretch();
-  buttonLayout->addWidget(m_createNewDocumentButton);
-  auto* newProject = new QPushButton{tr("New project..."), appPanel};
+  buttonLayout->addWidget(createNewDocumentButton);
+  auto* newProject = new QPushButton{tr("NEW PROJECT"), appPanel};
+  newProject->setFont(makeActionButtonFont(newProject->font()));
+  newProject->setFocusPolicy(Qt::NoFocus);
   connect(
     newProject, &QPushButton::clicked, this, [this]() { m_appController.newProject(); });
   buttonLayout->addWidget(newProject);
   // Asset libraries belong to the application, not to a project, so they are reachable
   // before any project exists.
-  auto* assetLibrary = new QPushButton{tr("Asset library..."), appPanel};
+  auto* assetLibrary = new QPushButton{tr("ASSET LIBRARY"), appPanel};
+  assetLibrary->setFont(makeActionButtonFont(assetLibrary->font()));
   assetLibrary->setToolTip(
     tr("Create, inspect or rescan an asset library without opening a project"));
+  assetLibrary->setFocusPolicy(Qt::NoFocus);
   connect(assetLibrary, &QPushButton::clicked, this, [this]() {
     auto window = AssetLibraryWindow{this};
     window.exec();
   });
   buttonLayout->addWidget(assetLibrary);
-  buttonLayout->addWidget(m_openOtherDocumentButton);
+  buttonLayout->addWidget(openOtherDocumentButton);
   buttonLayout->addStretch();
 
   auto* outerLayout = new QVBoxLayout{};
@@ -141,6 +182,147 @@ QWidget* WelcomeWindow::createAppPanel()
   appPanel->setLayout(outerLayout);
 
   return appPanel;
+}
+
+QWidget* WelcomeWindow::createRecentDocumentsPanel()
+{
+  // The recent documents panel is headed by a row of sort buttons; with no button
+  // checked the list keeps the most recently used order.
+  auto* panel = new QWidget{this};
+  auto* layout = new QVBoxLayout{};
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
+
+  auto* sortLayout = new QHBoxLayout{};
+  sortLayout->setContentsMargins(
+    LayoutConstants::MediumHMargin,
+    LayoutConstants::MediumVMargin,
+    LayoutConstants::MediumHMargin,
+    LayoutConstants::MediumVMargin);
+  sortLayout->addStretch();
+
+  const auto sortButtons = std::array{
+    std::pair{QStringLiteral("Name"), RecentDocumentListBox::SortMode::Name},
+    std::pair{QStringLiteral("Last save"), RecentDocumentListBox::SortMode::LastSave},
+    std::pair{QStringLiteral("File Size"), RecentDocumentListBox::SortMode::FileSize},
+  };
+
+  auto* sortGroup = new QButtonGroup{this};
+  sortGroup->setExclusive(true);
+  for (const auto& [text, mode] : sortButtons)
+  {
+    auto* button = createSortButton(text, mode, panel);
+    sortGroup->addButton(button);
+    sortLayout->addWidget(button);
+  }
+
+  layout->addLayout(sortLayout);
+  layout->addWidget(m_recentDocumentListBox, 1);
+  panel->setLayout(layout);
+  return panel;
+}
+
+QToolButton* WelcomeWindow::createSortButton(
+  const QString& text, const RecentDocumentListBox::SortMode sortMode, QWidget* parent)
+{
+  auto* button = new QToolButton{parent};
+  button->setText(text);
+  button->setCheckable(true);
+  button->setProperty("tbControlRole", "chip");
+  connect(
+    button, &QToolButton::toggled, this, [this, button, sortMode](const bool checked) {
+      if (checked)
+      {
+        m_recentDocumentListBox->setSortMode(sortMode);
+      }
+    });
+  return button;
+}
+
+void WelcomeWindow::showEvent(QShowEvent* event)
+{
+  QMainWindow::showEvent(event);
+
+  // Drop keyboard focus that a button kept from before the window was hidden, so no
+  // button appears pressed or focused when the welcome window returns.
+  if (auto* focused = focusWidget())
+  {
+    focused->clearFocus();
+  }
+}
+
+void WelcomeWindow::updateMapPreview()
+{
+  const auto selectedDocument = m_recentDocumentListBox->selectedDocument();
+  if (!selectedDocument)
+  {
+    m_previewPath = std::nullopt;
+    m_appInfoPanel->clearMapPreview();
+    return;
+  }
+
+  // Serve a previously rendered preview from the cache.
+  for (auto it = m_previewCache.begin(); it != m_previewCache.end(); ++it)
+  {
+    if (it->first == *selectedDocument)
+    {
+      m_previewCache.splice(m_previewCache.end(), m_previewCache, it);
+      m_previewPath = *selectedDocument;
+      m_appInfoPanel->setMapPreview(m_previewCache.back().second);
+      return;
+    }
+  }
+
+  m_previewPath = *selectedDocument;
+  auto& taskManager = m_appController.taskManager();
+  m_previewWatcher->setFuture(
+    QtConcurrent::run([&taskManager, path = *selectedDocument]() {
+      return MapIsometricPreview::render(
+        path, QSize{PreviewSize, PreviewSize}, taskManager);
+    }));
+}
+
+void WelcomeWindow::mapPreviewReady()
+{
+  auto image = m_previewWatcher->result();
+  if (image.isNull())
+  {
+    m_appInfoPanel->clearMapPreview();
+    return;
+  }
+
+  if (m_previewPath)
+  {
+    // Cache the rendered preview, evicting the oldest entry when full.
+    auto existing = std::find_if(
+      m_previewCache.begin(), m_previewCache.end(), [this](const auto& entry) {
+        return entry.first == *m_previewPath;
+      });
+    if (existing != m_previewCache.end())
+    {
+      existing->second = image;
+      m_previewCache.splice(m_previewCache.end(), m_previewCache, existing);
+    }
+    else
+    {
+      m_previewCache.emplace_back(*m_previewPath, image);
+      if (m_previewCache.size() > PreviewCacheCapacity)
+      {
+        m_previewCache.pop_front();
+      }
+    }
+  }
+
+  // Only apply the preview if the selection did not change while rendering.
+  const auto selectedDocument = m_recentDocumentListBox->selectedDocument();
+  if (selectedDocument && m_previewPath && *selectedDocument == *m_previewPath)
+  {
+    m_appInfoPanel->setMapPreview(image);
+  }
+  else
+  {
+    m_appInfoPanel->clearMapPreview();
+  }
 }
 
 void WelcomeWindow::createNewDocument()

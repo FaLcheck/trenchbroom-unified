@@ -19,7 +19,10 @@
 
 #pragma once
 
+#include <QImage>
 #include <QWidget>
+
+class QLabel;
 
 namespace tb::ui
 {
@@ -32,8 +35,16 @@ class AppInfoPanel : public QWidget
 public:
   explicit AppInfoPanel(AppController& appController, QWidget* parent = nullptr);
 
+  /** Shows the given map preview in place of the header area. */
+  void setMapPreview(const QImage& image);
+
+  /** Hides the map preview and restores the plain header layout. */
+  void clearMapPreview();
+
 private:
   void versionInfoClicked();
+
+  QLabel* m_previewLabel = nullptr;
 };
 
 } // namespace tb::ui

@@ -285,11 +285,13 @@ QPushButton {
 
 QPushButton:hover {
   background: @tb-hover-background;
+  border-color: @tb-accent;
 }
 
 QPushButton:pressed,
 QPushButton:checked {
   background: @tb-pressed-background;
+  border-color: @tb-accent;
 }
 
 QPushButton:focus,
@@ -1480,11 +1482,16 @@ QWidget[tbTextRole="secondary"] {
   color: @tb-secondary-text;
 }
 
+QWidget[tbTextRole="tertiary"] {
+  color: @tb-tertiary-text;
+}
+
 QWidget[tbTextRole="error"] {
   color: @tb-error;
 }
 
 QWidget[tbTextRole="secondary"]:disabled,
+QWidget[tbTextRole="tertiary"]:disabled,
 QWidget[tbTextRole="error"]:disabled {
   color: @tb-disabled-text;
 }
