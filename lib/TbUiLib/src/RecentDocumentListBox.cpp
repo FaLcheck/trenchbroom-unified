@@ -21,6 +21,7 @@
 
 #include <QDateTime>
 #include <QFont>
+#include <QLabel>
 #include <QLocale>
 #include <QString>
 
@@ -198,11 +199,21 @@ void RecentDocumentListBox::styleTitleLabel(QWidget* label) const
   }
   font.setWeight(QFont::DemiBold);
   label->setFont(font);
+  for (auto* child : label->findChildren<QLabel*>())
+  {
+    child->setFont(font);
+  }
 }
 
 void RecentDocumentListBox::styleSubtitleLabel(QWidget* label) const
 {
+  // ElidedLabel paints its text with an inner QLabel, so the text role must be
+  // applied to that child for the stylesheet color to take effect.
   setTertiaryStyle(label);
+  for (auto* child : label->findChildren<QLabel*>())
+  {
+    setTertiaryStyle(child);
+  }
 }
 
 QString RecentDocumentListBox::tooltip(const size_t index) const

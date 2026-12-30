@@ -118,7 +118,9 @@ void WelcomeWindow::createGui()
   container->setLayout(outerLayout);
 
   setCentralWidget(container);
-  setFixedSize(700, 500);
+  // The sort row needs more horizontal room next to the action buttons, so the
+  // window is slightly wider than the classic 700px welcome layout.
+  setFixedSize(760, 500);
 }
 
 QWidget* WelcomeWindow::createAppPanel()
@@ -226,6 +228,10 @@ QWidget* WelcomeWindow::createRecentDocumentsPanel()
   {
     auto* button = createSortButton(text, mode, panel);
     sortGroup->addButton(button);
+    // QToolButton with a plain-text label can shrink past its text width; keep the
+    // full label visible.
+    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    button->setMinimumWidth(button->sizeHint().width());
     sortLayout->addWidget(button);
   }
 

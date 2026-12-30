@@ -367,7 +367,9 @@ QToolButton[tbControlRole="sort"] {
   border: 1px solid transparent;
   border-radius: 4px;
   min-height: 18px;
-  padding: 0 4px;
+  /* Roomy horizontal padding keeps short labels like "File Size" from eliding when
+     the row is laid out against the stretch. */
+  padding: 0 10px;
   color: @tb-secondary-text;
 }
 

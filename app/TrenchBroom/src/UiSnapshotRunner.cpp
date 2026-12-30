@@ -288,8 +288,8 @@ const std::vector<vm::vec3d>& pathToolSnapshotPoints()
 template <typename NodeType, typename Predicate>
 NodeType* findSnapshotNode(mdl::Node& node, const Predicate& predicate)
 {
-  if (auto* typedNode = dynamic_cast<NodeType*>(&node);
-      typedNode && predicate(*typedNode))
+  if (
+    auto* typedNode = dynamic_cast<NodeType*>(&node); typedNode && predicate(*typedNode))
   {
     return typedNode;
   }
@@ -502,9 +502,10 @@ void configureOutlinerSnapshot(QWidget& targetWidget, const QString& targetName)
         : QList<int>{860, 580});
   }
 
-  if (auto* outlinerSplitter =
-        mapWindow->findChild<QSplitter*>(QStringLiteral("OutlinerInspector_Splitter"));
-      outlinerSplitter != nullptr && showProperties)
+  if (
+    auto* outlinerSplitter =
+      mapWindow->findChild<QSplitter*>(QStringLiteral("OutlinerInspector_Splitter"));
+    outlinerSplitter != nullptr && showProperties)
   {
     outlinerSplitter->setSizes(QList<int>{330, 470});
   }
@@ -522,9 +523,10 @@ void configureOutlinerSnapshot(QWidget& targetWidget, const QString& targetName)
     }
   }
 
-  if (auto* sort =
-        targetWidget.findChild<QComboBox*>(QStringLiteral("OutlinerInspector_Sort"));
-      sort != nullptr && targetName == QStringLiteral("outliner-filter"))
+  if (
+    auto* sort =
+      targetWidget.findChild<QComboBox*>(QStringLiteral("OutlinerInspector_Sort"));
+    sort != nullptr && targetName == QStringLiteral("outliner-filter"))
   {
     sort->setCurrentIndex(1);
   }
@@ -1156,8 +1158,9 @@ UiSnapshotReadiness uiSnapshotReadiness(QWidget& targetWidget, const QString& ta
         "Map area layout or gesture preview is missing"};
     return {UiSnapshotReadinessState::Ready, "Map area layout and gesture state ready"};
   }
-  if (auto* tools = targetWidget.findChild<WorkspaceToolPanel*>();
-      tools && tools->isAnimating())
+  if (
+    auto* tools = targetWidget.findChild<WorkspaceToolPanel*>();
+    tools && tools->isAnimating())
     return {
       UiSnapshotReadinessState::Pending, "Workspace drawer animation is still running"};
   if (targetName == "issues" || targetName == "issues-empty")
@@ -1307,8 +1310,8 @@ UiSnapshotReadiness uiSnapshotReadiness(QWidget& targetWidget, const QString& ta
       failedNames.push_back(QStringLiteral("%1 (%2)").arg(
         QString::fromStdString(material->name()), QString::fromStdString(failed->error)));
     }
-    else if (const auto* texture = material->texture();
-             texture != nullptr && texture->isReady())
+    else if (
+      const auto* texture = material->texture(); texture != nullptr && texture->isReady())
     {
       ++readyCount;
     }
@@ -1457,9 +1460,10 @@ void configurePreferencesSnapshot(
     navigation->setFocus(Qt::OtherFocusReason);
   }
 
-  if (auto* themeCombo =
-        targetWidget.findChild<QComboBox*>(QStringLiteral("ViewPreference_ThemeCombo"));
-      !theme.isEmpty() && themeCombo != nullptr)
+  if (
+    auto* themeCombo =
+      targetWidget.findChild<QComboBox*>(QStringLiteral("ViewPreference_ThemeCombo"));
+    !theme.isEmpty() && themeCombo != nullptr)
   {
     const auto themeId = ThemeRegistry::instance().canonicalThemeId(theme);
     const auto index = themeCombo->findData(themeId);
@@ -1836,7 +1840,7 @@ int runUiSnapshot(
     targetName = QStringLiteral("welcome");
     if (targetWidget != nullptr)
     {
-      targetWidget->resize(700, 500);
+      targetWidget->resize(760, 500);
     }
   }
   else
