@@ -31,6 +31,7 @@
 
 class QPushButton;
 class QShowEvent;
+class QTimer;
 class QToolButton;
 
 namespace tb::ui
@@ -42,15 +43,27 @@ class WelcomeWindow : public QMainWindow
 {
   Q_OBJECT
 private:
+  /**
+   * A rendered preview, keyed by the document's last save time as well as its
+   * path, so an edited map is re-rendered instead of served from cache.
+   */
+  struct PreviewCacheEntry
+  {
+    std::filesystem::path path;
+    std::filesystem::file_time_type lastSave{};
+    QImage image;
+  };
+
   AppController& m_appController;
 
   AppInfoPanel* m_appInfoPanel = nullptr;
   RecentDocumentListBox* m_recentDocumentListBox = nullptr;
   QPushButton* m_openOtherDocumentButton = nullptr;
 
+  QTimer* m_previewDebounceTimer = nullptr;
   QFutureWatcher<QImage>* m_previewWatcher = nullptr;
-  std::optional<std::filesystem::path> m_previewPath;
-  std::list<std::pair<std::filesystem::path, QImage>> m_previewCache;
+  std::optional<RecentDocumentListBox::DocumentStats> m_previewStats;
+  std::list<PreviewCacheEntry> m_previewCache;
 
 public:
   explicit WelcomeWindow(AppController& appController);
@@ -64,6 +77,7 @@ private:
   QWidget* createRecentDocumentsPanel();
 
   void updateMapPreview();
+  void renderSelectedMapPreview();
   void mapPreviewReady();
   void applyMapPreview(const QImage& image);
 

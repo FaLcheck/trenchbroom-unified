@@ -28,6 +28,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QShowEvent>
+#include <QTimer>
 #include <QToolButton>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -51,6 +52,8 @@ namespace
 
 constexpr auto PreviewSize = 512;
 constexpr auto PreviewCacheCapacity = 8;
+/** How long the selection must settle before a map is parsed for the preview. */
+constexpr auto PreviewDebounceInterval = 150;
 
 QFont makeActionButtonFont(QFont font)
 {
@@ -70,6 +73,15 @@ WelcomeWindow::WelcomeWindow(AppController& appController)
     &QFutureWatcher<QImage>::finished,
     this,
     &WelcomeWindow::mapPreviewReady);
+
+  m_previewDebounceTimer = new QTimer{this};
+  m_previewDebounceTimer->setSingleShot(true);
+  m_previewDebounceTimer->setInterval(PreviewDebounceInterval);
+  connect(
+    m_previewDebounceTimer,
+    &QTimer::timeout,
+    this,
+    &WelcomeWindow::renderSelectedMapPreview);
 
   createGui();
 }
@@ -298,33 +310,55 @@ void WelcomeWindow::showEvent(QShowEvent* event)
 
 void WelcomeWindow::updateMapPreview()
 {
-  const auto selectedDocument = m_recentDocumentListBox->selectedDocument();
-  if (!selectedDocument)
+  // Arrow-key navigation fires a selection change per row; debounce so the map is
+  // only parsed once the selection settles instead of once per step.
+  if (!m_recentDocumentListBox->selectedDocument())
   {
-    m_previewPath = std::nullopt;
+    m_previewDebounceTimer->stop();
+    m_previewStats = std::nullopt;
     m_appInfoPanel->clearMapPreview();
     return;
   }
 
-  // Serve a previously rendered preview from the cache.
+  m_previewDebounceTimer->start();
+}
+
+void WelcomeWindow::renderSelectedMapPreview()
+{
+  const auto stats = m_recentDocumentListBox->selectedDocumentStats();
+  if (!stats)
+  {
+    m_previewStats = std::nullopt;
+    m_appInfoPanel->clearMapPreview();
+    return;
+  }
+
+  // Serve a previously rendered preview from the cache, but only when the file has
+  // not been saved since it was rendered.
   for (auto it = m_previewCache.begin(); it != m_previewCache.end(); ++it)
   {
-    if (it->first == *selectedDocument)
+    if (it->path == stats->path)
     {
-      m_previewCache.splice(m_previewCache.end(), m_previewCache, it);
-      m_previewPath = *selectedDocument;
-      applyMapPreview(m_previewCache.back().second);
-      return;
+      if (it->lastSave == stats->lastSave)
+      {
+        m_previewCache.splice(m_previewCache.end(), m_previewCache, it);
+        m_previewStats = stats;
+        applyMapPreview(m_previewCache.back().image);
+        return;
+      }
+
+      // The map changed on disk; drop the stale preview and re-render it.
+      m_previewCache.erase(it);
+      break;
     }
   }
 
-  m_previewPath = *selectedDocument;
+  m_previewStats = stats;
   auto& taskManager = m_appController.taskManager();
-  m_previewWatcher->setFuture(
-    QtConcurrent::run([&taskManager, path = *selectedDocument]() {
-      return MapIsometricPreview::render(
-        path, QSize{PreviewSize, PreviewSize}, taskManager);
-    }));
+  m_previewWatcher->setFuture(QtConcurrent::run([&taskManager, path = stats->path]() {
+    return MapIsometricPreview::render(
+      path, QSize{PreviewSize, PreviewSize}, taskManager);
+  }));
 }
 
 void WelcomeWindow::mapPreviewReady()
@@ -336,33 +370,26 @@ void WelcomeWindow::mapPreviewReady()
     return;
   }
 
-  if (m_previewPath)
+  if (m_previewStats)
   {
     // Cache the rendered preview, evicting the oldest entry when full.
-    auto existing = std::find_if(
-      m_previewCache.begin(), m_previewCache.end(), [this](const auto& entry) {
-        return entry.first == *m_previewPath;
-      });
-    if (existing != m_previewCache.end())
+    m_previewCache.emplace_back(
+      m_previewStats->path, m_previewStats->lastSave, std::move(image));
+    if (m_previewCache.size() > PreviewCacheCapacity)
     {
-      existing->second = image;
-      m_previewCache.splice(m_previewCache.end(), m_previewCache, existing);
+      m_previewCache.pop_front();
+    }
+
+    // Only apply the preview if the selection did not change while rendering.
+    const auto stats = m_recentDocumentListBox->selectedDocumentStats();
+    if (stats && stats->path == m_previewStats->path)
+    {
+      applyMapPreview(m_previewCache.back().image);
     }
     else
     {
-      m_previewCache.emplace_back(*m_previewPath, image);
-      if (m_previewCache.size() > PreviewCacheCapacity)
-      {
-        m_previewCache.pop_front();
-      }
+      m_appInfoPanel->clearMapPreview();
     }
-  }
-
-  // Only apply the preview if the selection did not change while rendering.
-  const auto selectedDocument = m_recentDocumentListBox->selectedDocument();
-  if (selectedDocument && m_previewPath && *selectedDocument == *m_previewPath)
-  {
-    applyMapPreview(image);
   }
   else
   {

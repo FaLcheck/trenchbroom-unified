@@ -35,6 +35,7 @@
 #include "mdl/WorldNode.h"
 #include "mdl/WorldReader.h"
 
+#include "vm/plane.h"
 #include "vm/polygon.h"
 #include "vm/vec.h"
 
@@ -43,6 +44,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <regex>
 #include <string>
@@ -59,44 +61,26 @@ constexpr auto EdgeAlpha = 160;
 constexpr auto MinLight = 0.38;
 constexpr auto FaceBrightness = 0.62;
 
+/**
+ * Hard cap on the number of rendered faces. Pathological maps can contain hundreds
+ * of thousands of brushes; the preview is a thumbnail, so past this point more
+ * geometry adds nothing but cost. Scanning also stops there, which bounds both
+ * the parse time and the memory held by the face vector.
+ */
+constexpr auto MaxPreviewFaces = std::size_t{50'000};
+
 struct PreviewFace
 {
   std::vector<vm::vec3d> vertices;
   vm::vec3d normal;
 };
 
-vm::vec3d faceNormal(const std::vector<vm::vec3d>& vertices)
+/** A brush plane as written in the map file, plus the material it is textured with. */
+struct ScannedPlane
 {
-  if (vertices.size() < 3)
-  {
-    return vm::vec3d{0, 0, 1};
-  }
-
-  const auto& v0 = vertices[0];
-  const auto& v1 = vertices[1];
-  const auto& v2 = vertices[2];
-  const auto normal = vm::cross(v1 - v0, v2 - v0);
-  const auto length = vm::length(normal);
-  return length > 0.0 ? normal / length : vm::vec3d{0, 0, 1};
-}
-
-std::string readFileContents(const std::filesystem::path& path)
-{
-  auto stream = std::ifstream{path, std::ios::binary};
-  if (!stream.good())
-  {
-    return {};
-  }
-
-  try
-  {
-    return {std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
-  }
-  catch (const std::exception&)
-  {
-    return {};
-  }
-}
+  vm::plane3d plane;
+  std::string material;
+};
 
 /**
  * Returns whether the given material name marks geometry the player never sees.
@@ -141,12 +125,245 @@ bool isInvisibleMaterial(const std::string& materialName)
          != std::end(toolTextures);
 }
 
+/**
+ * Parses one brush face line.
+ *
+ * Every Quake-family map format writes a face as a run of whitespace-separated
+ * "( x y z )" point groups followed by the material name (standard, valve and the
+ * Quake 2/3 legacy variants all agree on this prefix; Quake 3 brush primitives
+ * just add more point groups before the material). Lines that do not start with
+ * at least three point groups - entity properties, patch control points,
+ * "brushDef" markers - are rejected.
+ */
+bool parseFaceLine(
+  const std::string& line,
+  vm::vec3d& point0,
+  vm::vec3d& point1,
+  vm::vec3d& point2,
+  std::string& material)
+{
+  auto points = std::array<vm::vec3d, 3>{};
+  auto pointCount = std::size_t{0};
+  auto position = std::size_t{0};
+
+  while (pointCount < 3)
+  {
+    auto x = 0.0;
+    auto y = 0.0;
+    auto z = 0.0;
+    auto consumed = 0;
+    if (
+      std::sscanf(line.c_str() + position, " ( %lf %lf %lf ) %n", &x, &y, &z, &consumed)
+      != 3)
+    {
+      return false;
+    }
+    points[pointCount++] = vm::vec3d{x, y, z};
+    position += std::size_t(consumed);
+  }
+
+  // The material name is the first token after the point groups.
+  while (position < line.size()
+         && std::isspace(static_cast<unsigned char>(line[position])))
+  {
+    ++position;
+  }
+  auto materialEnd = position;
+  while (materialEnd < line.size()
+         && !std::isspace(static_cast<unsigned char>(line[materialEnd])))
+  {
+    ++materialEnd;
+  }
+  if (materialEnd == position)
+  {
+    return false;
+  }
+
+  material = line.substr(position, materialEnd - position);
+  point0 = points[0];
+  point1 = points[1];
+  point2 = points[2];
+  return true;
+}
+
+/** Keeps the part of the polygon on the brush's inner (negative) side of the plane. */
+std::vector<vm::vec3d> clipPolygonToInnerSide(
+  const std::vector<vm::vec3d>& polygon, const vm::plane3d& plane)
+{
+  constexpr auto PlaneEpsilon = 1e-6;
+
+  auto result = std::vector<vm::vec3d>{};
+  result.reserve(polygon.size());
+
+  const auto distance = [&](const vm::vec3d& point) {
+    return plane.point_distance(point);
+  };
+
+  for (auto i = std::size_t{0}; i < polygon.size(); ++i)
+  {
+    const auto& current = polygon[i];
+    const auto& next = polygon[(i + 1) % polygon.size()];
+    const auto currentDistance = distance(current);
+    const auto nextDistance = distance(next);
+    const auto currentInside = currentDistance <= PlaneEpsilon;
+    const auto nextInside = nextDistance <= PlaneEpsilon;
+
+    if (currentInside)
+    {
+      result.push_back(current);
+    }
+
+    if (currentInside != nextInside)
+    {
+      const auto t = currentDistance / (currentDistance - nextDistance);
+      result.push_back(current + (next - current) * t);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Builds the visible face polygons of one brush from its planes.
+ *
+ * A brush is the intersection of the inner half-spaces of its planes, so each face
+ * polygon is a large quad on its plane clipped against every other plane of the
+ * brush - the same construction the editor's own brush builder performs.
+ */
+void buildBrushFaces(
+  const std::vector<ScannedPlane>& planes, std::vector<PreviewFace>& faces)
+{
+  if (planes.size() < 4)
+  {
+    return;
+  }
+
+  // Large enough to exceed any map extents, matching the world bounds the editor
+  // parses with.
+  constexpr auto FaceQuadExtent = 65536.0;
+
+  for (auto i = std::size_t{0}; i < planes.size() && faces.size() < MaxPreviewFaces; ++i)
+  {
+    const auto& facePlane = planes[i].plane;
+
+    // Build a basis on the face plane.
+    const auto helper = vm::abs(facePlane.normal.x()) < vm::abs(facePlane.normal.y())
+                          ? vm::vec3d{1, 0, 0}
+                          : vm::vec3d{0, 1, 0};
+    const auto axisU = vm::normalize(vm::cross(facePlane.normal, helper));
+    const auto axisV = vm::cross(facePlane.normal, axisU);
+    const auto anchor = facePlane.normal * facePlane.distance;
+
+    auto polygon = std::vector<vm::vec3d>{
+      anchor + axisU * FaceQuadExtent + axisV * FaceQuadExtent,
+      anchor - axisU * FaceQuadExtent + axisV * FaceQuadExtent,
+      anchor - axisU * FaceQuadExtent - axisV * FaceQuadExtent,
+      anchor + axisU * FaceQuadExtent - axisV * FaceQuadExtent,
+    };
+
+    for (auto j = std::size_t{0}; j < planes.size() && polygon.size() >= 3; ++j)
+    {
+      if (j == i)
+      {
+        continue;
+      }
+      polygon = clipPolygonToInnerSide(polygon, planes[j].plane);
+    }
+
+    if (polygon.size() < 3)
+    {
+      continue;
+    }
+
+    faces.push_back(PreviewFace{std::move(polygon), facePlane.normal});
+  }
+}
+
+/**
+ * Streams the map file and extracts brush face polygons without building a world
+ * node tree.
+ *
+ * The scanner tracks brace depth to find brushes, reads each face line as three
+ * points plus a material, and reconstructs the face polygons by intersecting the
+ * brush's planes. Only the face vector is held in memory, bounded by
+ * MaxPreviewFaces, which makes a thumbnail of a huge map cheap to produce.
+ */
+void scanBrushFaces(const std::filesystem::path& path, std::vector<PreviewFace>& faces)
+{
+  auto stream = std::ifstream{path};
+  if (!stream.good())
+  {
+    return;
+  }
+
+  auto line = std::string{};
+  auto brushPlanes = std::vector<ScannedPlane>{};
+  auto depth = std::size_t{0};
+
+  while (faces.size() < MaxPreviewFaces && std::getline(stream, line))
+  {
+    const auto firstNonSpace = line.find_first_not_of(" \t\r\n");
+    if (firstNonSpace == std::string::npos)
+    {
+      continue;
+    }
+
+    if (line[firstNonSpace] == '{')
+    {
+      ++depth;
+      if (depth == 2)
+      {
+        brushPlanes.clear();
+      }
+      continue;
+    }
+    if (line[firstNonSpace] == '}')
+    {
+      if (depth == 2)
+      {
+        buildBrushFaces(brushPlanes, faces);
+      }
+      if (depth > 0)
+      {
+        --depth;
+      }
+      continue;
+    }
+
+    if (depth != 2)
+    {
+      continue;
+    }
+
+    auto point0 = vm::vec3d{};
+    auto point1 = vm::vec3d{};
+    auto point2 = vm::vec3d{};
+    auto material = std::string{};
+    if (!parseFaceLine(line, point0, point1, point2, material))
+    {
+      continue;
+    }
+    if (isInvisibleMaterial(material))
+    {
+      continue;
+    }
+    if (const auto plane = vm::from_points(point0, point1, point2))
+    {
+      brushPlanes.push_back(ScannedPlane{*plane, std::move(material)});
+    }
+  }
+}
+
 void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
 {
   if (const auto* brushNode = dynamic_cast<const mdl::BrushNode*>(&node))
   {
     for (const auto& face : brushNode->brush().faces())
     {
+      if (faces.size() >= MaxPreviewFaces)
+      {
+        return;
+      }
       if (isInvisibleMaterial(face.materialName()))
       {
         continue;
@@ -158,11 +375,13 @@ void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
         continue;
       }
 
-      auto previewFace = PreviewFace{
-        std::vector<vm::vec3d>{polygon.vertices().begin(), polygon.vertices().end()},
-        vm::vec3d{0, 0, 1}};
-      previewFace.normal = faceNormal(previewFace.vertices);
-      faces.push_back(std::move(previewFace));
+      const auto& vertices = polygon.vertices();
+      const auto facePlane = vm::from_points(vertices[0], vertices[1], vertices[2]);
+      const auto normal = facePlane ? facePlane->normal : vm::vec3d{0, 0, 1};
+      faces.push_back(
+        PreviewFace{
+          std::vector<vm::vec3d>{vertices.begin(), vertices.end()},
+          vm::normalize(normal)});
     }
   }
 
@@ -170,6 +389,74 @@ void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
   {
     collectPreviewFaces(*child, faces);
   }
+}
+
+std::string readFileContents(const std::filesystem::path& path)
+{
+  auto stream = std::ifstream{path, std::ios::binary};
+  if (!stream.good())
+  {
+    return {};
+  }
+
+  try
+  {
+    return {std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+  }
+  catch (const std::exception&)
+  {
+    return {};
+  }
+}
+
+/**
+ * Fallback for maps the streaming scanner cannot handle (for example Quake 3
+ * brush primitives): parse the whole map with the regular world reader. This is
+ * the expensive path, so it only runs when the scanner produced nothing.
+ */
+bool collectFacesWithWorldReader(
+  const std::filesystem::path& path,
+  kdl::task_manager& taskManager,
+  std::vector<PreviewFace>& faces)
+{
+  const auto fileContents = readFileContents(path);
+  if (fileContents.empty())
+  {
+    return false;
+  }
+
+  const auto mapFormats = std::vector<mdl::MapFormat>{
+    mdl::MapFormat::Standard,
+    mdl::MapFormat::Valve,
+    mdl::MapFormat::Hexen2,
+    mdl::MapFormat::Daikatana,
+    mdl::MapFormat::Quake2,
+    mdl::MapFormat::Quake2_Valve,
+    mdl::MapFormat::Quake3_Legacy,
+    mdl::MapFormat::Quake3_Valve,
+    mdl::MapFormat::Quake3,
+  };
+
+  auto nullLogger = NullLogger{};
+  auto parserStatus = SimpleParserStatus{nullLogger};
+  auto entityPropertyConfig = mdl::EntityPropertyConfig{};
+  const auto worldBounds = vm::bbox3d{32768.0};
+
+  auto worldResult = mdl::WorldReader::tryRead(
+    fileContents,
+    mapFormats,
+    worldBounds,
+    entityPropertyConfig,
+    parserStatus,
+    taskManager);
+  if (!worldResult)
+  {
+    return false;
+  }
+
+  auto world = std::move(worldResult).value();
+  collectPreviewFaces(*world, faces);
+  return !faces.empty();
 }
 
 /** Classic 2:1 isometric projection of a point. */
@@ -202,47 +489,16 @@ QColor shadeFace(
 QImage MapIsometricPreview::render(
   const std::filesystem::path& path, const QSize& size, kdl::task_manager& taskManager)
 {
-  const auto fileContents = readFileContents(path);
-  if (fileContents.empty())
-  {
-    return {};
-  }
-
-  const auto mapFormats = std::vector<mdl::MapFormat>{
-    mdl::MapFormat::Standard,
-    mdl::MapFormat::Valve,
-    mdl::MapFormat::Hexen2,
-    mdl::MapFormat::Daikatana,
-    mdl::MapFormat::Quake2,
-    mdl::MapFormat::Quake2_Valve,
-    mdl::MapFormat::Quake3_Legacy,
-    mdl::MapFormat::Quake3_Valve,
-    mdl::MapFormat::Quake3,
-  };
-
-  auto nullLogger = NullLogger{};
-  auto parserStatus = SimpleParserStatus{nullLogger};
-  auto entityPropertyConfig = mdl::EntityPropertyConfig{};
-  const auto worldBounds = vm::bbox3d{32768.0};
-
-  auto worldResult = mdl::WorldReader::tryRead(
-    fileContents,
-    mapFormats,
-    worldBounds,
-    entityPropertyConfig,
-    parserStatus,
-    taskManager);
-  if (!worldResult)
-  {
-    return {};
-  }
-
-  auto world = std::move(worldResult).value();
   auto faces = std::vector<PreviewFace>{};
-  collectPreviewFaces(*world, faces);
+  scanBrushFaces(path, faces);
   if (faces.empty())
   {
-    return {};
+    // The scanner understands plane-style brushes only; fall back to a full parse
+    // for formats it cannot read.
+    if (!collectFacesWithWorldReader(path, taskManager, faces))
+    {
+      return {};
+    }
   }
 
   // Gather the projected bounds to fit the geometry into the target image.
