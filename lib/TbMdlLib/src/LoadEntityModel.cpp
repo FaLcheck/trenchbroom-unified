@@ -29,6 +29,7 @@
 #include "mdl/LoadBspModel.h"
 #include "mdl/LoadDkmModel.h"
 #include "mdl/LoadFmModel.h"
+#include "mdl/LoadGoldSrcStudioEntityModel.h"
 #include "mdl/LoadImageSpriteModel.h"
 #include "mdl/LoadMd2Model.h"
 #include "mdl/LoadMd3Model.h"
@@ -71,6 +72,10 @@ Result<EntityModelData> loadEntityModelData(
              return loadPalette(fs, materialConfig) | kdl::and_then([&](auto palette) {
                       return loadMdlModel(modelName, reader, palette, logger);
                     });
+           }
+           if (canLoadGoldSrcStudioEntityModel(path, reader))
+           {
+             return loadGoldSrcStudioEntityModel(modelName, path, reader, fs, logger);
            }
            if (canLoadMd2Model(path, reader))
            {
