@@ -148,8 +148,11 @@ QString RecentDocumentListBox::formatFileSize(const uintmax_t size)
 QString RecentDocumentListBox::formatLastSave(
   const std::filesystem::file_time_type lastSave)
 {
+  // file_time_type counts from the file clock's own epoch, not from the Unix
+  // epoch, so convert through file_clock::to_sys before interpreting seconds.
+  const auto sysTime = std::chrono::file_clock::to_sys(lastSave);
   const auto lastSaveDate = QDateTime::fromSecsSinceEpoch(qint64(
-    std::chrono::duration_cast<std::chrono::seconds>(lastSave.time_since_epoch())
+    std::chrono::duration_cast<std::chrono::seconds>(sysTime.time_since_epoch())
       .count()));
   return QLocale::system().toString(lastSaveDate, QLocale::ShortFormat);
 }
@@ -220,15 +223,9 @@ QString RecentDocumentListBox::tooltip(const size_t index) const
 {
   contract_assert(index < m_displayedDocuments.size());
 
-  const auto& stats = m_displayedDocuments[index];
-  if (!stats.statsValid)
-  {
-    return {};
-  }
-
-  return QObject::tr("%1\nLast saved: %2")
-    .arg(formatFileSize(stats.size))
-    .arg(formatLastSave(stats.lastSave));
+  // Size and last save time are shown next to the preview; the tooltip only carries
+  // the full path, which the subtitle elides.
+  return pathAsQString(m_displayedDocuments[index].path);
 }
 
 void RecentDocumentListBox::rebuildDisplayedDocuments()

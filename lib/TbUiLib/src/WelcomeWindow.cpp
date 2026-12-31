@@ -49,7 +49,7 @@ namespace tb::ui
 namespace
 {
 
-constexpr auto PreviewSize = 256;
+constexpr auto PreviewSize = 512;
 constexpr auto PreviewCacheCapacity = 8;
 
 QFont makeActionButtonFont(QFont font)
@@ -129,12 +129,12 @@ QWidget* WelcomeWindow::createAppPanel()
   auto* infoPanel = new AppInfoPanel{m_appController, appPanel};
   m_appInfoPanel = infoPanel;
 
-  auto* createNewDocumentButton = new QPushButton{"NEW MAP", appPanel};
+  auto* createNewDocumentButton = new QPushButton{"New Map", appPanel};
   createNewDocumentButton->setFont(makeActionButtonFont(createNewDocumentButton->font()));
   createNewDocumentButton->setToolTip("Create a new map document");
   createNewDocumentButton->setFocusPolicy(Qt::NoFocus);
   createNewDocumentButton->setProperty("tbControlRole", "action");
-  auto* openOtherDocumentButton = new QPushButton{"BROWSE", appPanel};
+  auto* openOtherDocumentButton = new QPushButton{"Browse", appPanel};
   openOtherDocumentButton->setFont(makeActionButtonFont(openOtherDocumentButton->font()));
   openOtherDocumentButton->setToolTip("Open an existing map document");
   openOtherDocumentButton->setFocusPolicy(Qt::NoFocus);
@@ -153,11 +153,13 @@ QWidget* WelcomeWindow::createAppPanel()
     &WelcomeWindow::openOtherDocument);
 
   auto* buttonLayout = new QHBoxLayout{};
-  buttonLayout->setContentsMargins(0, 0, 0, 0);
+  // Match the info panel's margins so no button touches the window edge or the
+  // divider to the document list.
+  buttonLayout->setContentsMargins(16, 0, 16, 0);
   buttonLayout->setSpacing(LayoutConstants::WideHMargin);
   buttonLayout->addStretch();
   buttonLayout->addWidget(createNewDocumentButton);
-  auto* newProject = new QPushButton{tr("NEW PROJECT"), appPanel};
+  auto* newProject = new QPushButton{tr("New Project"), appPanel};
   newProject->setFont(makeActionButtonFont(newProject->font()));
   newProject->setFocusPolicy(Qt::NoFocus);
   newProject->setProperty("tbControlRole", "action");
@@ -166,7 +168,7 @@ QWidget* WelcomeWindow::createAppPanel()
   buttonLayout->addWidget(newProject);
   // Asset libraries belong to the application, not to a project, so they are reachable
   // before any project exists.
-  auto* assetLibrary = new QPushButton{tr("ASSET LIBRARY"), appPanel};
+  auto* assetLibrary = new QPushButton{tr("Asset Library"), appPanel};
   assetLibrary->setFont(makeActionButtonFont(assetLibrary->font()));
   assetLibrary->setToolTip(
     tr("Create, inspect or rescan an asset library without opening a project"));
@@ -186,7 +188,8 @@ QWidget* WelcomeWindow::createAppPanel()
   auto* outerLayout = new QVBoxLayout{};
   outerLayout->setContentsMargins(0, 0, 0, 0);
   outerLayout->setSpacing(0);
-  outerLayout->addWidget(infoPanel, 0, Qt::AlignHCenter);
+  // The info panel spans the full width so the preview area can fill the space.
+  outerLayout->addWidget(infoPanel, 1);
   outerLayout->addSpacing(20);
   outerLayout->addLayout(buttonLayout);
   outerLayout->addSpacing(20);
@@ -210,10 +213,11 @@ QWidget* WelcomeWindow::createRecentDocumentsPanel()
     LayoutConstants::MediumVMargin,
     LayoutConstants::MediumHMargin,
     LayoutConstants::MediumVMargin);
+  sortLayout->setSpacing(LayoutConstants::MediumHMargin);
   sortLayout->addStretch();
 
   auto* sortedByLabel = new QLabel{tr("Sorted by:"), panel};
-  setInfoStyle(sortedByLabel);
+  setTertiaryStyle(sortedByLabel);
   sortLayout->addWidget(sortedByLabel);
 
   const auto sortButtons = std::array{
@@ -224,8 +228,17 @@ QWidget* WelcomeWindow::createRecentDocumentsPanel()
 
   auto* sortGroup = new QButtonGroup{this};
   sortGroup->setExclusive(true);
+  auto firstSortButton = true;
   for (const auto& [text, mode] : sortButtons)
   {
+    // Separate the toggles with the same vertical rules the file rows use, so their
+    // hover fields never touch.
+    if (!firstSortButton)
+    {
+      sortLayout->addWidget(new BorderLine{BorderLine::Direction::Vertical, 1, panel});
+    }
+    firstSortButton = false;
+
     auto* button = createSortButton(text, mode, panel);
     sortGroup->addButton(button);
     // QToolButton with a plain-text label can shrink past its text width; keep the
@@ -273,6 +286,13 @@ void WelcomeWindow::showEvent(QShowEvent* event)
   if (auto* focused = focusWidget())
   {
     focused->clearFocus();
+  }
+
+  // Without a selection the preview area stays empty and the window feels bare on
+  // first launch, so select the first recent document.
+  if (m_recentDocumentListBox->currentRow() < 0 && m_recentDocumentListBox->count() > 0)
+  {
+    m_recentDocumentListBox->setCurrentRow(0);
   }
 }
 

@@ -42,7 +42,10 @@ namespace tb::ui
 namespace
 {
 
-constexpr auto PreviewSize = 256;
+// The preview image is rendered larger than needed so scaling down stays crisp; the
+// guard field matches the welcome window's panel margins for an even frame.
+constexpr auto PreviewSize = 512;
+constexpr auto PanelMargin = 16;
 
 } // namespace
 
@@ -62,7 +65,10 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   m_previewNameLabel->setFont(nameFont);
 
   m_previewLabel = new QLabel{this};
-  m_previewLabel->setFixedSize(PreviewSize, PreviewSize);
+  // The preview fills the available header space; the rendered image is larger than
+  // most on-screen sizes so it only scales down.
+  m_previewLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  m_previewLabel->setMinimumSize(PreviewSize / 2, PreviewSize / 2);
   m_previewLabel->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
   m_previewLabel->setScaledContents(true);
 
@@ -128,17 +134,17 @@ AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   versionWidget->setLayout(versionLayout);
 
   auto* layout = new QVBoxLayout{};
-  layout->setContentsMargins(20, 20, 20, 20);
-  layout->setSpacing(2);
-  layout->addStretch();
-  layout->addWidget(m_previewWidget, 0, Qt::AlignHCenter);
+  // One even guard field around everything in the panel; the preview area fills the
+  // remaining space above the compact title and build information at the bottom.
+  layout->setContentsMargins(PanelMargin, PanelMargin, PanelMargin, PanelMargin);
+  layout->setSpacing(LayoutConstants::NarrowVMargin);
+  layout->addWidget(m_previewWidget, 1);
   layout->addWidget(appName, 0, Qt::AlignHCenter);
   layout->addWidget(appLine);
   layout->addWidget(appClaim, 0, Qt::AlignHCenter);
   layout->addWidget(versionWidget, 0, Qt::AlignHCenter);
   layout->addWidget(build, 0, Qt::AlignHCenter);
   layout->addWidget(qtVersion, 0, Qt::AlignHCenter);
-  layout->addStretch();
 
   setLayout(layout);
 

@@ -76,7 +76,8 @@ void ImageListBoxItemRenderer::updateItem()
     m_imageLabel->setPixmap(listBox->image(m_index));
     listBox->styleTitleLabel(m_titleLabel);
     listBox->styleSubtitleLabel(m_subtitleLabel);
-    setToolTip(listBox->tooltip(m_index));
+    // The tooltip belongs to the subtitle text it explains, not the whole row.
+    m_subtitleLabel->setToolTip(listBox->tooltip(m_index));
   }
 }
 

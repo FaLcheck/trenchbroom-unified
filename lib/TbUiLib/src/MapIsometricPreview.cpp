@@ -40,11 +40,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace tb::ui
@@ -97,15 +99,46 @@ std::string readFileContents(const std::filesystem::path& path)
 }
 
 /**
- * Returns whether the given material name marks sky. Sky brushes form the map's
- * backdrop shell rather than playable geometry; drawing them encloses the preview
- * like a closed box, so they are skipped.
+ * Returns whether the given material name marks geometry the player never sees.
+ *
+ * Sky brushes form the map's backdrop shell and would enclose the preview like a
+ * closed box; tool textures such as clip, aaatrigger, hint and skip mark collision
+ * and compiler volumes rather than visible surfaces. Null is deliberately kept:
+ * faces the mapper nulled out still read as structure, and removing them makes
+ * the preview look riddled with holes.
  */
-bool isSkyMaterial(const std::string& materialName)
+bool isInvisibleMaterial(const std::string& materialName)
 {
   static const auto skyPattern = std::regex{"sky", std::regex::icase};
 
-  return std::regex_search(materialName, skyPattern);
+  if (std::regex_search(materialName, skyPattern))
+  {
+    return true;
+  }
+
+  // Compare the texture name itself, ignoring any path prefix the material carries.
+  auto nameStart = materialName.find_last_of('/');
+  const auto textureName =
+    nameStart == std::string::npos ? materialName : materialName.substr(nameStart + 1);
+  auto lowerName = std::string{};
+  lowerName.reserve(textureName.size());
+  std::ranges::transform(
+    textureName, std::back_inserter(lowerName), [](const unsigned char c) {
+      return char(std::tolower(c));
+    });
+
+  static const auto toolTextures = std::array{
+    std::string_view{"clip"},
+    std::string_view{"aaatrigger"},
+    std::string_view{"hint"},
+    std::string_view{"skip"},
+    std::string_view{"origin"},
+    std::string_view{"bevel"},
+    std::string_view{"orca"},
+  };
+
+  return std::ranges::find(toolTextures, std::string_view{lowerName})
+         != std::end(toolTextures);
 }
 
 void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
@@ -114,7 +147,7 @@ void collectPreviewFaces(const mdl::Node& node, std::vector<PreviewFace>& faces)
   {
     for (const auto& face : brushNode->brush().faces())
     {
-      if (isSkyMaterial(face.materialName()))
+      if (isInvisibleMaterial(face.materialName()))
       {
         continue;
       }
