@@ -40,8 +40,6 @@
 #include "ui/MapViewToolBox.h"
 #include "ui/WorkbenchSurface.h"
 
-#include "kd/contracts.h"
-
 #include "vm/scalar.h"
 
 #include <algorithm>
@@ -49,6 +47,29 @@
 
 namespace tb::ui
 {
+namespace
+{
+
+/** The cube icon that matches the view type; all variants share one cube geometry. */
+const char* viewTypeIconName(const int viewType)
+{
+  switch (viewType)
+  {
+  case CyclingMapView::View_XY:
+    return "ViewCubeTop.svg";
+  case CyclingMapView::View_XZ:
+    return "ViewCubeFront.svg";
+  case CyclingMapView::View_YZ:
+    return "ViewCubeSide.svg";
+  case CyclingMapView::View_3D:
+    break;
+  default:
+    break;
+  }
+  return "ViewCube3D.svg";
+}
+
+} // namespace
 
 CyclingMapView::CyclingMapView(
   AppController& appController,
@@ -229,8 +250,7 @@ void CyclingMapView::updateChrome()
   }
   if (m_viewButton->property("viewType").toInt() != viewType())
   {
-    m_viewButton->setIcon(
-      loadSVGIcon(viewType() == View_3D ? "Map_cube.svg" : "InspectorFace.svg"));
+    m_viewButton->setIcon(loadSVGIcon(viewTypeIconName(viewType())));
     m_viewButton->setProperty("viewType", viewType());
   }
   const auto inset =

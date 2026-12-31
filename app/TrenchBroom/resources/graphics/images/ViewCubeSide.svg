@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" version="1.1">
+  <!-- Isometric cube for the side (YZ) view: only the front right face is filled. -->
+  <g style="fill:none;stroke:#3f3f3f;stroke-width:30;stroke-linejoin:round">
+    <polygon points="512,92 875,301 875,723 512,932 149,723 149,301" />
+    <path d="M 149,301 L 512,512 L 875,301 M 512,512 L 512,932" />
+  </g>
+  <polygon points="519,516 868,314 868,719 519,919" style="fill:#3f3f3f;stroke:none" />
+</svg>

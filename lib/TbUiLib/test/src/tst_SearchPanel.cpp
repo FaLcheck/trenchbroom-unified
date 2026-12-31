@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QToolButton>
 #include <QWidget>
 #include <QtTest/QTest>
 
@@ -260,20 +261,33 @@ TEST_CASE("SearchPanel")
     CHECK(popup->focusWidget() == popup);
   }
 
-  SECTION("the popup is shown while the search box or the popup has focus")
+  SECTION("the popup opens through the info button, not when the search box is focused")
   {
-    // emitted directly because whether the test window becomes active, and hence
+    auto* infoButton = panel.findChild<QToolButton*>("SearchPanel_InfoButton");
+    REQUIRE(infoButton != nullptr);
+
+    // Focusing the search box no longer shows the popup; only the info button does.
+    // Emitted directly because whether the test window becomes active, and hence
     // whether setFocus changes the application's focus widget, depends on the platform
     emit qApp->focusChanged(nullptr, searchBox);
-    CHECK(popup->isVisible());
+    CHECK(!popup->isVisible());
 
+    QTest::mouseClick(infoButton, Qt::LeftButton);
+    CHECK(popup->isVisible());
+    CHECK(infoButton->isChecked());
+
+    // The popup stays while the focus moves between the search box and the popup.
     emit qApp->focusChanged(searchBox, popup);
     CHECK(popup->isVisible());
 
     emit qApp->focusChanged(popup, &panel);
     CHECK(!popup->isVisible());
+    CHECK(!infoButton->isChecked());
 
     emit qApp->focusChanged(&panel, searchBox);
+    CHECK(!popup->isVisible());
+
+    QTest::mouseClick(infoButton, Qt::LeftButton);
     REQUIRE(popup->isVisible());
 
     emit qApp->focusChanged(searchBox, nullptr);
@@ -305,9 +319,11 @@ TEST_CASE("SearchPanel")
     CHECK(!panel.expanded());
   }
 
-  SECTION("escape hides the popup until the search box gets focus again")
+  SECTION("escape hides the popup until the info button opens it again")
   {
-    emit qApp->focusChanged(nullptr, searchBox);
+    auto* infoButton = panel.findChild<QToolButton*>("SearchPanel_InfoButton");
+    REQUIRE(infoButton != nullptr);
+    QTest::mouseClick(infoButton, Qt::LeftButton);
     REQUIRE(popup->isVisible());
 
     QTest::keyClick(searchBox, Qt::Key_Escape);
@@ -318,7 +334,27 @@ TEST_CASE("SearchPanel")
 
     emit qApp->focusChanged(searchBox, nullptr);
     emit qApp->focusChanged(nullptr, searchBox);
+    CHECK(!popup->isVisible());
+
+    QTest::mouseClick(infoButton, Qt::LeftButton);
     CHECK(popup->isVisible());
+  }
+
+  SECTION("a press outside the search box closes it even on widgets without focus")
+  {
+    auto* infoButton = panel.findChild<QToolButton*>("SearchPanel_InfoButton");
+    QTest::mouseClick(infoButton, Qt::LeftButton);
+    REQUIRE(popup->isVisible());
+
+    // A click on a widget that does not take focus still closes the search box and
+    // leaves it, without relying on the window taking or losing activation.
+    auto outside = QWidget{&panel};
+    outside.resize(50, 40);
+    outside.show();
+    QTest::mouseClick(&outside, Qt::LeftButton);
+
+    CHECK(!popup->isVisible());
+    CHECK(!infoButton->isChecked());
   }
 
   SECTION("the popup follows the search box when a widget containing it moves")
@@ -334,8 +370,10 @@ TEST_CASE("SearchPanel")
     auto* containedSearchBox =
       containedPanel->findChild<QLineEdit*>("SearchPanel_SearchBox");
     auto* containedPopup = containedPanel->findChild<SearchHelpPopup*>();
+    auto* containedInfoButton =
+      containedPanel->findChild<QToolButton*>("SearchPanel_InfoButton");
 
-    emit qApp->focusChanged(nullptr, containedSearchBox);
+    QTest::mouseClick(containedInfoButton, Qt::LeftButton);
     REQUIRE(containedPopup->isVisible());
 
     containedPanel->move(100, 0);

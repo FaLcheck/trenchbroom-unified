@@ -23,12 +23,14 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QToolButton>
 
 #include "mdl/EditorContext.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/Selection.h"
 #include "ql/Query.h"
+#include "ui/BitmapButton.h"
 #include "ui/MapDocument.h"
 #include "ui/SearchBox.h"
 #include "ui/SearchHelpPopup.h"
@@ -72,6 +74,9 @@ SearchPanel::SearchPanel(
 {
   createGui(appController);
   connect(qApp, &QApplication::focusChanged, this, &SearchPanel::focusChanged);
+  // Watching the application catches presses on widgets that never take focus, so
+  // clicking empty space still leaves the search box.
+  qApp->installEventFilter(this);
 }
 
 SearchPanel::~SearchPanel()
@@ -87,6 +92,24 @@ bool SearchPanel::expanded() const
 
 bool SearchPanel::eventFilter(QObject* watched, QEvent* event)
 {
+  // A press outside the search box, the info button and the popup leaves the search box,
+  // even when the press lands on a widget that does not take focus itself, so clicking
+  // empty space always closes the search.
+  if (event->type() == QEvent::MouseButtonPress)
+  {
+    const auto outsideWidget = qobject_cast<QWidget*>(watched);
+    const auto insideSearch =
+      watched == m_searchBox || watched == m_infoButton || watched == m_popup
+      || (outsideWidget && m_popup->isAncestorOf(outsideWidget))
+      || (outsideWidget && outsideWidget->isAncestorOf(m_searchBox));
+    if (!insideSearch && (m_popup->isVisible() || m_searchBox->hasFocus()))
+    {
+      hidePopup();
+      m_searchDelayer->flushSignal();
+      m_searchBox->clearFocus();
+    }
+  }
+
   if (!m_popup->isVisible())
   {
     return QWidget::eventFilter(watched, event);
@@ -96,7 +119,7 @@ bool SearchPanel::eventFilter(QObject* watched, QEvent* event)
   {
     if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape)
     {
-      m_popup->hide();
+      hidePopup();
       return true;
     }
   }
@@ -104,8 +127,9 @@ bool SearchPanel::eventFilter(QObject* watched, QEvent* event)
   {
     // a widget only receives move events when its position relative to its parent
     // changes, so the search box's ancestors must be watched too
-    if (auto* widget = qobject_cast<QWidget*>(watched);
-        widget == m_searchBox || (widget && widget->isAncestorOf(m_searchBox)))
+    if (
+      auto* widget = qobject_cast<QWidget*>(watched);
+      widget == m_searchBox || (widget && widget->isAncestorOf(m_searchBox)))
     {
       m_popup->showBelow(*m_searchBox);
     }
@@ -122,7 +146,18 @@ void SearchPanel::createGui(AppController& appController)
   m_searchBox->setObjectName("SearchPanel_SearchBox");
   m_searchBox->setPlaceholderText(tr("Type to search..."));
   m_searchBox->setMinimumWidth(200);
+  // The search box must not pick up focus on window activation or tabbing; it is only
+  // focused directly, so the view keeps the keyboard at startup.
+  m_searchBox->setFocusPolicy(Qt::ClickFocus);
   m_searchBox->installEventFilter(this);
+
+  m_infoButton = createBitmapButton("SearchInfo.svg", tr("Search help"), this);
+  m_infoButton->setObjectName("SearchPanel_InfoButton");
+  m_infoButton->setCheckable(true);
+  m_infoButton->setProperty("tbControlRole", "sort");
+  m_infoButton->installEventFilter(this);
+
+  connect(m_infoButton, &QAbstractButton::clicked, this, &SearchPanel::togglePopup);
 
   connect(
     m_searchBox, &QLineEdit::textEdited, m_searchDelayer, &SignalDelayer::queueSignal);
@@ -138,7 +173,9 @@ void SearchPanel::createGui(AppController& appController)
 
   auto* layout = new QHBoxLayout{};
   layout->setContentsMargins(0, 0, 0, 0);
-  layout->addWidget(m_searchBox);
+  layout->setSpacing(0);
+  layout->addWidget(m_searchBox, 1);
+  layout->addWidget(m_infoButton, 0, Qt::AlignVCenter);
   setLayout(layout);
 }
 
@@ -146,18 +183,26 @@ void SearchPanel::focusChanged(QWidget*, QWidget* now)
 {
   const auto searchBoxHasFocus = now == m_searchBox;
   const auto popupHasFocus = now && (now == m_popup || m_popup->isAncestorOf(now));
-  if (searchBoxHasFocus)
+  if (!searchBoxHasFocus && !popupHasFocus && m_infoButton && !m_infoButton->hasFocus())
   {
-    showPopup();
-  }
-  else if (!popupHasFocus)
-  {
-    m_popup->hide();
+    hidePopup();
     m_searchDelayer->flushSignal();
   }
 
   m_focused = searchBoxHasFocus || popupHasFocus;
   updateExpanded();
+}
+
+void SearchPanel::togglePopup()
+{
+  if (m_popup->isVisible())
+  {
+    hidePopup();
+  }
+  else
+  {
+    showPopup();
+  }
 }
 
 void SearchPanel::showPopup()
@@ -169,13 +214,27 @@ void SearchPanel::showPopup()
   {
     widget->installEventFilter(this);
   }
+  if (m_infoButton)
+  {
+    m_infoButton->setChecked(true);
+  }
   m_popup->showBelow(*m_searchBox);
+}
+
+void SearchPanel::hidePopup()
+{
+  if (m_infoButton)
+  {
+    m_infoButton->setChecked(false);
+  }
+  m_popup->hide();
 }
 
 void SearchPanel::updateExpanded()
 {
-  if (const auto expanded = m_focused || !m_searchBox->text().isEmpty();
-      expanded != m_expanded)
+  if (
+    const auto expanded = m_focused || !m_searchBox->text().isEmpty();
+    expanded != m_expanded)
   {
     m_expanded = expanded;
     emit expandedChanged(m_expanded);

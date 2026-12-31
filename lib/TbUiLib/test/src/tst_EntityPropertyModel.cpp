@@ -91,6 +91,17 @@ TEST_CASE("EntityPropertyModel")
          true,
        },
      }},
+    {"choices_entity",
+     {},
+     {},
+     {
+       {
+         "rendermode",
+         mdl::PropertyValueTypes::Choice{
+           {{"0", "Normal"}, {"2", "Texture"}, {"5", "Additive"}}, "0"},
+         "Render Mode",
+       },
+     }},
   });
 
   auto* sourceEntity = new mdl::EntityNode{mdl::Entity{{
@@ -108,6 +119,10 @@ TEST_CASE("EntityPropertyModel")
     {"readonly", "some_value"},
   }}};
 
+  auto* choicesEntity = new mdl::EntityNode{mdl::Entity{{
+    {"classname", "choices_entity"},
+  }}};
+
   mdl::addNodes(
     map,
     {
@@ -119,6 +134,7 @@ TEST_CASE("EntityPropertyModel")
          sourceEntity,
          targetEntity,
          readonlyEntity,
+         choicesEntity,
        }},
     });
 
@@ -250,6 +266,29 @@ TEST_CASE("EntityPropertyModel")
   SECTION("getCompletions")
   {
     // cannot be tested because QModelIndex cannot be created
+  }
+
+  SECTION("getChoiceOptions")
+  {
+    selectNodes(map, {choicesEntity});
+    model.updateFromMap();
+    const auto rendermodeRow = model.rowIndexForPropertyKey("rendermode");
+    REQUIRE(rendermodeRow >= 0);
+
+    const auto valueIndex = model.index(rendermodeRow, EntityPropertyModel::ColumnValue);
+    CHECK(
+      model.getChoiceOptions(valueIndex)
+      == std::vector<mdl::PropertyValueTypes::ChoiceOption>{
+        {"0", "Normal"}, {"2", "Texture"}, {"5", "Additive"}});
+
+    // The key column and non-choice properties offer no options.
+    const auto keyIndex = model.index(rendermodeRow, EntityPropertyModel::ColumnKey);
+    CHECK(model.getChoiceOptions(keyIndex).empty());
+
+    selectNodes(map, {entityNode1});
+    model.updateFromMap();
+    CHECK(
+      model.getChoiceOptions(model.index(0, EntityPropertyModel::ColumnValue)).empty());
   }
 
   SECTION("updateFromMap")

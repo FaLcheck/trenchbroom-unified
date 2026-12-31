@@ -36,6 +36,10 @@ namespace mdl
 {
 class Entity;
 class EntityNodeBase;
+namespace PropertyValueTypes
+{
+struct ChoiceOption;
+} // namespace PropertyValueTypes
 } // namespace mdl
 
 namespace ui
@@ -167,6 +171,14 @@ public:
   int rowIndexForPropertyKey(const std::string& propertyKey) const;
 
   QStringList getCompletions(const QModelIndex& index) const;
+
+  /**
+   * Returns the options of the choice property definition of the row's key, so the
+   * property editor can offer them as a dropdown. Empty when the row is not a choice
+   * property or the selected entities' definitions are unavailable.
+   */
+  std::vector<mdl::PropertyValueTypes::ChoiceOption> getChoiceOptions(
+    const QModelIndex& index) const;
 
 public slots:
   void updateFromMap();

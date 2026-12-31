@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" version="1.1">
+  <!-- Isometric cube, all three visible faces filled. Same geometry as the per-view variants. -->
+  <g style="fill:#3f3f3f;stroke:none">
+    <polygon points="512,100 860,301 512,504 164,301" />
+    <polygon points="156,314 505,516 505,919 156,719" />
+    <polygon points="519,516 868,314 868,719 519,919" />
+  </g>
+</svg>

@@ -24,6 +24,7 @@
 #include <string>
 
 class QLineEdit;
+class QToolButton;
 
 namespace tb::ui
 {
@@ -37,9 +38,10 @@ class SignalDelayer;
  *
  * Edited text runs the query after a short delay, replacing the current selection with
  * the query's result. Pressing return runs the query immediately, even if it already ran,
- * so that it replaces a selection that was changed in the meantime. While the search
- * box has focus, a popup below it shows the result of the last search and a short syntax
- * reference. Clearing the box entirely deselects everything.
+ * so that it replaces a selection that was changed in the meantime. The info button next
+ * to the search box opens a popup below it that shows the result of the last search and
+ * a short syntax reference; clicking anywhere outside the search box and the popup
+ * closes it. Clearing the box entirely deselects everything.
  *
  * The panel is expanded while the search box has focus or contains text. It is up to the
  * containing widget to give an expanded panel more space.
@@ -50,6 +52,7 @@ class SearchPanel : public QWidget
 private:
   MapDocument& m_document;
   QLineEdit* m_searchBox = nullptr;
+  QToolButton* m_infoButton = nullptr;
   SignalDelayer* m_searchDelayer = nullptr;
   SearchHelpPopup* m_popup = nullptr;
   bool m_focused = false;
@@ -71,7 +74,9 @@ protected:
 private:
   void createGui(AppController& appController);
   void focusChanged(QWidget* old, QWidget* now);
+  void togglePopup();
   void showPopup();
+  void hidePopup();
   void updateExpanded();
   void runQuery(const std::string& queryText);
 };

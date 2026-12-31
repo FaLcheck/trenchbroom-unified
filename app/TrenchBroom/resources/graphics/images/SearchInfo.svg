@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" version="1.1">
+  <!-- Information icon: a filled circle with an "i" cut out through the fill color. -->
+  <circle cx="8" cy="8" r="6.5" style="fill:#3f3f3f;fill-opacity:0.18823529;stroke:#3f3f3f;stroke-width:1;stroke-opacity:1" />
+  <circle cx="8" cy="5" r="0.85" style="fill:#3f3f3f;stroke:none" />
+  <rect x="7.15" y="6.8" width="1.7" height="4.6" rx="0.85" style="fill:#3f3f3f;stroke:none" />
+</svg>

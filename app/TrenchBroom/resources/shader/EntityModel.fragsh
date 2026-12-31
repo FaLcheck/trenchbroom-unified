@@ -27,11 +27,50 @@ uniform bool GrayScale;
 uniform int EntityRenderMode;
 uniform float EntityAlpha;
 uniform vec3 EntityColor;
+uniform bool PreviewLighting;
+uniform int PreviewLightCount;
+uniform vec3 PreviewLightPositions[32];
+uniform vec3 PreviewLightColors[32];
+uniform float PreviewLightRadii[32];
+uniform float PreviewLightScales[32];
 
 varying vec4 worldCoordinates;
 
 vec3 applySoftMapBoundsTint(vec3 inputFragColor, vec3 worldCoords);
 bool passesAlphaFunc(float alpha);
+
+// Applies the same point light approximation the face shader uses, so models match the
+// lightmap preview. Entity models carry no normals, so the geometric face normal is
+// recovered from screen-space derivatives of the world position.
+vec3 applyPreviewLighting(vec3 inputFragColor)
+{
+  if (!PreviewLighting || PreviewLightCount <= 0)
+  {
+    return inputFragColor;
+  }
+
+  vec3 normal = normalize(cross(dFdx(worldCoordinates.xyz), dFdy(worldCoordinates.xyz)));
+  vec3 lighting = vec3(0.08, 0.08, 0.08);
+
+  for (int i = 0; i < 32; ++i)
+  {
+    if (i < PreviewLightCount)
+    {
+      vec3 toLight = PreviewLightPositions[i] - worldCoordinates.xyz;
+      float distanceToLight = length(toLight);
+      float radius = max(PreviewLightRadii[i], 1.0);
+      float attenuation = max(1.0 - distanceToLight / radius, 0.0);
+      attenuation = attenuation * attenuation * attenuation;
+
+      vec3 lightDirection = distanceToLight > 0.001 ? toLight / distanceToLight : normal;
+      float facing = max(dot(normal, lightDirection), 0.0);
+      float softFacing = 0.06 + 0.94 * facing;
+      lighting += PreviewLightColors[i] * PreviewLightScales[i] * attenuation * softFacing;
+    }
+  }
+
+  return clamp(inputFragColor * clamp(lighting, 0.0, 1.75), 0.0, 1.0);
+}
 
 void main()
 {
@@ -49,6 +88,8 @@ void main()
     gl_FragColor.rgb *= EntityColor;
     gl_FragColor.a *= EntityAlpha;
   }
+
+  gl_FragColor.rgb = applyPreviewLighting(gl_FragColor.rgb);
 
   if (GrayScale)
   {

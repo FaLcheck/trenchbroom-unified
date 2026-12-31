@@ -85,13 +85,13 @@
 #include "mdl/ModelUtils.h"
 #include "mdl/Node.h"
 #include "mdl/NodeContents.h"
+#include "mdl/NodeHandleManager.h"
+#include "mdl/NodeHandles.h"
 #include "mdl/PatchNode.h"
 #include "mdl/PointTrace.h"
 #include "mdl/Selection.h"
 #include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
-#include "mdl/NodeHandleManager.h"
-#include "mdl/NodeHandles.h"
 #include "mdl/WorldNode.h"
 #include "prefs/Preferences.h"
 #include "render/Compass.h"
@@ -1658,8 +1658,8 @@ void MapViewBase::applyDoorButtonPreview(const double elapsedSeconds)
         sourceBounds = sourceBounds ? vm::merge(*sourceBounds, bounds) : bounds;
       }
       delta = sourceBounds
-        ? trainPreviewDelta(map, *entry.entity, sourceBounds->min, elapsedSeconds)
-        : vm::vec3d{};
+                ? trainPreviewDelta(map, *entry.entity, sourceBounds->min, elapsedSeconds)
+                : vm::vec3d{};
     }
     else
     {
@@ -2763,11 +2763,15 @@ void MapViewBase::renderContents(gl::Gl& gl)
     pref(Preferences::FaceRenderMode) != Preferences::FaceRenderModeSkip);
   renderContext.setShowEdges(pref(Preferences::ShowEdges));
   renderContext.setShadeFaces(pref(Preferences::ShadeFaces));
+  // Entity models reuse the preview lights for their lighting, so the lights are
+  // also collected for the lightmap preview even when the face preview approximation
+  // itself is off.
+  const auto collectLights =
+    pref(Preferences::PreviewQuakeLighting) || pref(Preferences::ShowLightmap);
   renderContext.setPreviewLighting(
     pref(Preferences::PreviewQuakeLighting),
-    pref(Preferences::PreviewQuakeLighting)
-      ? collectPreviewQuakeLights(m_document.map(), camera().position())
-      : std::vector<render::PreviewLight>{});
+    collectLights ? collectPreviewQuakeLights(m_document.map(), camera().position())
+                  : std::vector<render::PreviewLight>{});
   renderContext.setShowPointEntities(pref(Preferences::ShowPointEntities));
   renderContext.setShowPointEntityModels(pref(Preferences::ShowPointEntityModels));
   renderContext.setShowEntityClassnames(pref(Preferences::ShowEntityClassnames));
@@ -3239,13 +3243,14 @@ void MapViewBase::showPopupMenuLater()
       menu.addAction(tr("Make Structural"), this, &MapViewBase::makeSelectionStructural);
     moveToWorldAction->setEnabled(canMakeSelectionStructural());
 
-    const auto isEntity = newNodeParent.accept(kdl::overload(
-      [](const mdl::WorldNode&) { return false; },
-      [](const mdl::LayerNode&) { return false; },
-      [](const mdl::GroupNode&) { return false; },
-      [](const mdl::EntityNode&) { return true; },
-      [](const mdl::BrushNode&) { return false; },
-      [](const mdl::PatchNode&) { return false; }));
+    const auto isEntity = newNodeParent.accept(
+      kdl::overload(
+        [](const mdl::WorldNode&) { return false; },
+        [](const mdl::LayerNode&) { return false; },
+        [](const mdl::GroupNode&) { return false; },
+        [](const mdl::EntityNode&) { return true; },
+        [](const mdl::BrushNode&) { return false; },
+        [](const mdl::PatchNode&) { return false; }));
 
     if (isEntity)
     {
@@ -3541,8 +3546,9 @@ void MapViewBase::dropEvent(QDropEvent* event)
         event->acceptProposedAction();
         return;
       }
-      if (mdl::setBrushFaceAttributes(
-            m_document.map(), faces, {.materialName = dropNameOf(payload)}))
+      if (
+        mdl::setBrushFaceAttributes(
+          m_document.map(), faces, {.materialName = dropNameOf(payload)}))
       {
         event->acceptProposedAction();
       }
@@ -3608,11 +3614,12 @@ void MapViewBase::updateSmartFaceSelectionPreview()
   }
 
   auto& map = m_document.map();
-  panel->setCandidates(mdl::collectSmartFaceSelection(
-    panel->initialSelection(),
-    map.editorContext(),
-    map.worldNode().nodeTree(),
-    panel->options()));
+  panel->setCandidates(
+    mdl::collectSmartFaceSelection(
+      panel->initialSelection(),
+      map.editorContext(),
+      map.worldNode().nodeTree(),
+      panel->options()));
   positionSmartFaceSelectionPanel();
   update();
 }
@@ -3842,8 +3849,9 @@ mdl::Node& MapViewBase::findNewParentEntityForNodes(
     pickResult().first(type(mdl::BrushNode::BrushHitType | mdl::PatchNode::PatchHitType));
   if (auto* hitNode = mdl::hitToNode(hit))
   {
-    if (auto* newParent = mdl::findContainingEntity(*hitNode);
-        newParent && newParent != &map.worldNode() && canReparentNodes(nodes, newParent))
+    if (
+      auto* newParent = mdl::findContainingEntity(*hitNode);
+      newParent && newParent != &map.worldNode() && canReparentNodes(nodes, newParent))
     {
       return *newParent;
     }

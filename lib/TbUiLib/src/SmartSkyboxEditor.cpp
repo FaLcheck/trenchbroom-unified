@@ -40,8 +40,13 @@ namespace
 constexpr auto SkySuffixes = std::array{"rt", "bk", "lf", "ft", "up", "dn"};
 constexpr auto SkyExtensions =
   std::array{".tga", ".bmp", ".png", ".jpg", ".jpeg", ".dds"};
-constexpr auto SkyboxItemSize = QSize{172, 52};
+// The preview sits on top with the name below it, so the tiles stay narrow and more
+// skyboxes fit into the panel; the item margins keep names off the neighbouring tiles.
+constexpr auto SkyboxItemSize = QSize{104, 66};
 constexpr auto SkyboxPreviewSize = QSize{70, 36};
+constexpr auto SkyboxItemHPadding = 5;
+constexpr auto SkyboxItemVPadding = 4;
+constexpr auto SkyboxNameSpacing = 3;
 
 class SkyboxItemDelegate : public QStyledItemDelegate
 {
@@ -82,8 +87,8 @@ public:
     }
 
     const auto previewRect = QRect{
-      tileRect.left() + 5,
-      tileRect.top() + (tileRect.height() - SkyboxPreviewSize.height()) / 2,
+      tileRect.left() + (tileRect.width() - SkyboxPreviewSize.width()) / 2,
+      tileRect.top() + SkyboxItemVPadding,
       SkyboxPreviewSize.width(),
       SkyboxPreviewSize.height()};
 
@@ -108,17 +113,17 @@ public:
     }
 
     const auto textRect = QRect{
-      previewRect.right() + 7,
-      tileRect.top() + 2,
-      tileRect.right() - previewRect.right() - 11,
-      tileRect.height() - 4};
+      tileRect.left() + SkyboxItemHPadding,
+      previewRect.bottom() + 1 + SkyboxNameSpacing,
+      tileRect.width() - 2 * SkyboxItemHPadding,
+      tileRect.bottom() - previewRect.bottom() - 1 - SkyboxNameSpacing};
     const auto name = index.data(Qt::DisplayRole).toString();
     const auto elidedName =
-      option.fontMetrics.elidedText(name, Qt::ElideRight, textRect.width());
+      option.fontMetrics.elidedText(name, Qt::ElideMiddle, textRect.width());
     painter->setFont(option.font);
     painter->setPen(
       option.palette.color(selected ? QPalette::HighlightedText : QPalette::Text));
-    painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, elidedName);
+    painter->drawText(textRect, Qt::AlignVCenter | Qt::AlignHCenter, elidedName);
 
     painter->restore();
   }

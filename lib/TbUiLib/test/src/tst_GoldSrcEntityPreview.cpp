@@ -36,15 +36,23 @@
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
 #include "mdl/EntityNode.h"
+#include "mdl/GameConfigFixture.h"
+#include "mdl/Map.h"
 #include "mdl/MapFormat.h"
+#include "mdl/Map_Entities.h"
+#include "mdl/Map_Nodes.h"
+#include "mdl/Map_Selection.h"
 #include "prefs/Preferences.h"
 #include "render/BrushRenderer.h"
 #include "render/GoldSrcEntityRenderer.h"
+#include "render/MapRenderer.h"
 #include "render/RenderBatch.h"
 #include "render/RenderContext.h"
 #include "ui/AppControllerFixture.h"
 #include "ui/GlFunctions.h"
 #include "ui/GlQt.h"
+#include "ui/MapDocument.h"
+#include "ui/MapDocumentFixture.h"
 #include "ui/RenderView.h"
 
 #include "kd/result.h"
@@ -72,6 +80,8 @@ public:
   bool preview = true;
   double time = 0.0;
   int frames = 0;
+  render::MapRenderer* documentRenderer = nullptr;
+  bool lightSprites = false;
 
   explicit GoldSrcPreviewView(AppController& controller)
     : RenderView{controller}
@@ -88,13 +98,14 @@ public:
         pixels.data()[index + 3] = 255;
       }
     }
-    m_texture = gl::createTextureResource(gl::Texture{
-      128,
-      128,
-      RgbaF{1.0f, 0.0f, 0.0f, 1.0f},
-      GL_RGBA,
-      gl::NoEmbeddedDefaults{},
-      std::move(pixels)});
+    m_texture = gl::createTextureResource(
+      gl::Texture{
+        128,
+        128,
+        RgbaF{1.0f, 0.0f, 0.0f, 1.0f},
+        GL_RGBA,
+        gl::NoEmbeddedDefaults{},
+        std::move(pixels)});
     m_material = std::make_unique<gl::Material>("SCROLLarrows", m_texture);
     auto builder = mdl::BrushBuilder{mdl::MapFormat::Valve, vm::bbox3d{4096.0}};
     auto brush =
@@ -109,11 +120,12 @@ public:
     m_brushRenderer.addBrush(*m_brush);
     using Vertex = gl::VertexTypes::P3Uv2::Vertex;
     m_spriteRenderer = std::make_unique<gl::MaterialIndexRangeRenderer>(
-      gl::VertexArray::move(std::vector{
-        Vertex{{-64, 0, -64}, {0, 0}},
-        Vertex{{64, 0, -64}, {1, 0}},
-        Vertex{{64, 0, 64}, {1, 1}},
-        Vertex{{-64, 0, 64}, {0, 1}}}),
+      gl::VertexArray::move(
+        std::vector{
+          Vertex{{-64, 0, -64}, {0, 0}},
+          Vertex{{64, 0, -64}, {1, 0}},
+          Vertex{{64, 0, 64}, {1, 1}},
+          Vertex{{-64, 0, 64}, {0, 1}}}),
       m_material.get(),
       gl::IndexRangeMap{gl::PrimType::Quads, 0, 4});
   }
@@ -169,6 +181,10 @@ private:
     context.setShowGrid(false);
     context.setShadeFaces(false);
     context.setFilterMode(GL_NEAREST, GL_NEAREST);
+    // Keep the MapRenderer sections free of overlays around the world origin.
+    context.setShowEntityClassnames(false);
+    context.setShowPointEntityBounds(false);
+    context.setShowBrushEntityBounds(false);
     if (sprite)
     {
       gl.disable(GL_CULL_FACE);
@@ -182,6 +198,19 @@ private:
       shader.set("Orientation", 3);
       shader.set("ModelMatrix", vm::mat4x4f::identity());
       shader.set("ViewMatrix", camera.viewMatrix());
+      // Mirrors EntityModelRenderer: a light on each side of the sprite's plane, so the
+      // flat normal derived from screen-space derivatives faces one of them.
+      const auto lightColor = vm::vec3f{0.4f, 0.4f, 0.4f};
+      shader.set("PreviewLighting", lightSprites);
+      shader.set("PreviewLightCount", lightSprites ? 2 : 0);
+      shader.set("PreviewLightPositions[0]", vm::vec3f{0.0f, -8.0f, 0.0f});
+      shader.set("PreviewLightColors[0]", lightColor);
+      shader.set("PreviewLightRadii[0]", 256.0f);
+      shader.set("PreviewLightScales[0]", 1.0f);
+      shader.set("PreviewLightPositions[1]", vm::vec3f{0.0f, 8.0f, 0.0f});
+      shader.set("PreviewLightColors[1]", lightColor);
+      shader.set("PreviewLightRadii[1]", 256.0f);
+      shader.set("PreviewLightScales[1]", 1.0f);
       auto func = render::GoldSrcEntityMaterialRenderFunc{
         shader,
         GL_NEAREST,
@@ -195,7 +224,14 @@ private:
       gl.enable(GL_CULL_FACE);
       gl.frontFace(GL_CW);
       auto batch = render::RenderBatch{vboManager()};
-      m_brushRenderer.render(context, batch);
+      if (documentRenderer)
+      {
+        documentRenderer->render(context, batch);
+      }
+      else
+      {
+        m_brushRenderer.render(context, batch);
+      }
       batch.render(context);
     }
     animate = context.animationRequested();
@@ -283,6 +319,22 @@ TEST_CASE("GoldSrcEntityPreview real GL")
     savePreview(additive, "sprite-additive-160");
   }
 
+  SECTION("preview lights shade sprite models")
+  {
+    view.sprite = true;
+    view.setMode(0);
+    view.lightSprites = false;
+    const auto unlit = view.grabFramebuffer();
+    CHECK(centerPixel(unlit, 128).red() > 240);
+
+    view.lightSprites = true;
+    const auto lit = view.grabFramebuffer();
+    const auto litRed = centerPixel(lit, 128).red();
+    savePreview(lit, "sprite-lit");
+    CHECK(litRed > 20);
+    CHECK(litRed < 200);
+  }
+
   SECTION("conveyor time changes rendered pixels and requests another frame")
   {
     view.setMode(0);
@@ -299,6 +351,56 @@ TEST_CASE("GoldSrcEntityPreview real GL")
     CHECK_FALSE(view.animate);
     view.time = 1.0;
     CHECK(disabled == view.grabFramebuffer());
+  }
+
+  SECTION("brush entity render mode updates through the map document")
+  {
+    // A GoldSrc material extension marks the game as GoldSrc, so MapRenderer applies the
+    // entity render modes the same way the map view does.
+    auto gameInfo = mdl::DefaultGameInfo;
+    gameInfo.gameConfig.materialConfig.extensions = {".C"};
+
+    auto documentFixture = MapDocumentFixture{};
+    auto& document = documentFixture.create(mdl::MapFixtureConfig{.gameInfo = gameInfo});
+    auto& map = document.map();
+
+    auto* entity = new mdl::EntityNode{mdl::Entity{{{"classname", "func_wall"}}}};
+    auto brush = mdl::BrushBuilder{mdl::MapFormat::Valve, map.worldBounds()}.createCuboid(
+                   vm::bbox3d{{-64, -8, -64}, {64, 8, 64}}, "SCROLLarrows")
+                 | kdl::value();
+    mdl::addNodes(map, {{&mdl::parentForNodes(map), {entity}}});
+    mdl::addNodes(map, {{entity, {new mdl::BrushNode{std::move(brush)}}}});
+    mdl::selectNodes(map, {entity});
+
+    view.makeCurrent();
+    auto renderer = render::MapRenderer{map};
+    view.documentRenderer = &renderer;
+    const auto stopRenderingThroughDocument = qScopeGuard([&]() {
+      view.makeCurrent();
+      view.documentRenderer = nullptr;
+    });
+
+    mdl::setEntityProperty(map, "rendermode", "0");
+    const auto opaque = view.grabFramebuffer();
+    const auto opaquePixel = centerPixel(opaque, 192);
+    const auto backgroundPixel = centerPixel(opaque, 32);
+    savePreview(opaque, "document-brush-opaque");
+    // The brush renders as part of the document; its column differs from the
+    // background sampled outside the brush.
+    REQUIRE(opaquePixel != backgroundPixel);
+
+    mdl::setEntityProperty(map, "rendermode", "2");
+    mdl::setEntityProperty(map, "renderamt", "100");
+    const auto glass = view.grabFramebuffer();
+    const auto glassPixel = centerPixel(glass, 192);
+    savePreview(glass, "document-brush-glass");
+    // A glass brush renders differently from the opaque one and still differently
+    // from the plain background, because it blends with it.
+    CHECK(glassPixel != opaquePixel);
+    CHECK(glassPixel != backgroundPixel);
+
+    mdl::setEntityProperty(map, "rendermode", "0");
+    CHECK(centerPixel(view.grabFramebuffer(), 192) == opaquePixel);
   }
 }
 } // namespace tb::ui

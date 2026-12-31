@@ -21,10 +21,22 @@
 
 #include <QStyledItemDelegate>
 
+#include <vector>
+
 class QLineEdit;
 class QSortFilterProxyModel;
 
-namespace tb::ui
+namespace tb
+{
+namespace mdl
+{
+namespace PropertyValueTypes
+{
+struct ChoiceOption;
+} // namespace PropertyValueTypes
+} // namespace mdl
+
+namespace ui
 {
 class EntityPropertyModel;
 class EntityPropertyTable;
@@ -52,7 +64,11 @@ public:
 
 private:
   void setupCompletions(QLineEdit* lineEdit, const QModelIndex& index) const;
+  void setupChoiceCompletions(
+    QLineEdit* lineEdit,
+    const std::vector<mdl::PropertyValueTypes::ChoiceOption>& options) const;
   QStringList getCompletions(const QModelIndex& index) const;
 };
 
-} // namespace tb::ui
+} // namespace ui
+} // namespace tb

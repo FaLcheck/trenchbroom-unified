@@ -54,6 +54,8 @@ namespace tb::render
 namespace
 {
 
+constexpr auto MaxPreviewLights = size_t{32};
+
 bool hasTranslucentSkin(const mdl::EntityModelData& modelData)
 {
   auto materials =
@@ -246,6 +248,24 @@ void EntityModelRenderer::renderPass(RenderContext& renderContext, const bool tr
   shader.set("CameraRight", renderContext.camera().right());
   shader.set("CameraUp", renderContext.camera().up());
   shader.set("ViewMatrix", renderContext.camera().viewMatrix());
+
+  // Models share the face shader's point light approximation so they blend with the
+  // lightmap preview; the map view collects the lights for either preview mode.
+  const auto& previewLights = renderContext.previewLights();
+  const auto previewLightCount = std::min(previewLights.size(), MaxPreviewLights);
+  shader.set(
+    "PreviewLighting",
+    renderContext.goldSrcRendering()
+      && (renderContext.previewLighting() || renderContext.showLightmap()));
+  shader.set("PreviewLightCount", previewLightCount);
+  for (size_t i = 0; i < previewLightCount; ++i)
+  {
+    const auto indexSuffix = "[" + std::to_string(i) + "]";
+    shader.set("PreviewLightPositions" + indexSuffix, previewLights[i].position);
+    shader.set("PreviewLightColors" + indexSuffix, previewLights[i].color);
+    shader.set("PreviewLightRadii" + indexSuffix, previewLights[i].radius);
+    shader.set("PreviewLightScales" + indexSuffix, previewLights[i].scale);
+  }
 
   const auto& propertyConfig = m_entities.begin()->first->entityPropertyConfig();
   const auto& defaultModelScaleExpression = propertyConfig.defaultModelScaleExpression;
