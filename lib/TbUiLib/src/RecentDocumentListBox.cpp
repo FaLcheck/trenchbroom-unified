@@ -149,8 +149,8 @@ QString RecentDocumentListBox::formatLastSave(
   const std::filesystem::file_time_type lastSave)
 {
   // file_time_type counts from the file clock's own epoch, not from the Unix
-  // epoch, so convert through file_clock::to_sys before interpreting seconds.
-  const auto sysTime = std::chrono::file_clock::to_sys(lastSave);
+  // epoch, so convert through the system clock before interpreting seconds.
+  const auto sysTime = std::chrono::clock_cast<std::chrono::system_clock>(lastSave);
   const auto lastSaveDate = QDateTime::fromSecsSinceEpoch(qint64(
     std::chrono::duration_cast<std::chrono::seconds>(sysTime.time_since_epoch())
       .count()));
