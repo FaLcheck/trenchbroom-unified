@@ -454,7 +454,7 @@ if(WIN32)
     # iconengines/qsvgicon renders SVG icons; without them styled arrows disappear.
     install(DIRECTORY
             "$<TARGET_FILE_DIR:TrenchBroom>/imageformats"
-            "$<TARGET_FILE_DIR:Trenchbroom>/iconengines"
+            "$<TARGET_FILE_DIR:TrenchBroom>/iconengines"
             "$<TARGET_FILE_DIR:TrenchBroom>/platforms"
             "$<TARGET_FILE_DIR:TrenchBroom>/styles"
             "$<TARGET_FILE_DIR:TrenchBroom>/tls"
