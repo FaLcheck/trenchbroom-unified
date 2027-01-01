@@ -208,12 +208,43 @@ const EntityModelFrame* Entity::modelFrame() const
          | kdl::value_or(nullptr);
 }
 
+namespace
+{
+
+/** Reads a non-negative integer property, or 0 when it is absent or invalid. */
+size_t indexProperty(const Entity& entity, const char* const key)
+{
+  const auto* value = entity.property(key);
+  if (!value)
+  {
+    return 0;
+  }
+  const auto index = kdl::str_to_int(*value).value_or(0);
+  return index > 0 ? size_t(index) : size_t{0};
+}
+
+} // namespace
+
 Result<ModelSpecification> Entity::modelSpecification() const
 {
   if (const auto* pointEntityDefinition = getPointEntityDefinition(definition()))
   {
     const auto variableStore = EntityPropertiesVariableStore{*this};
-    return pointEntityDefinition->modelDefinition.modelSpecification(variableStore);
+    return pointEntityDefinition->modelDefinition.modelSpecification(variableStore)
+           | kdl::transform([&](ModelSpecification specification) {
+               // The engine applies the skin and body fields to every studio model, even
+               // when the entity definition does not bind them to the model. Fall back to
+               // the entity's own properties whenever the definition leaves both at zero.
+               if (specification.skinIndex == 0 && specification.frameIndex == 0)
+               {
+                 specification.skinIndex = indexProperty(*this, "skin");
+                 // GoldSrc selects body groups; older engines only have an animation frame.
+                 specification.frameIndex = property("body")
+                                             ? indexProperty(*this, "body")
+                                             : indexProperty(*this, "frame");
+               }
+               return specification;
+             });
   }
   return ModelSpecification{};
 }

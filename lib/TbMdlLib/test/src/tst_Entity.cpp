@@ -214,6 +214,70 @@ TEST_CASE("EntityTest")
     CHECK(entity.modelSpecification() == ModelSpecification{"maps/b_shell1.bsp", 0, 0});
   }
 
+  SECTION("modelSpecification falls back to the skin and body properties")
+  {
+    // A definition that only binds the model path leaves skin and frame to the engine.
+    const auto modelExpression =
+      el::parseExpression(el::ParseMode::Strict, R"({ model: model })").value();
+
+    const auto definition = EntityDefinition{
+      "some_name",
+      Color{},
+      "",
+      {},
+      PointEntityDefinition{
+        vm::bbox3d{32.0},
+        ModelDefinition{modelExpression},
+        {},
+      },
+    };
+
+    auto entity = Entity{};
+    entity.setDefinition(&definition);
+    entity.addOrUpdateProperty("model", "models/gift.mdl");
+    CHECK(entity.modelSpecification() == ModelSpecification{"models/gift.mdl", 0, 0});
+
+    entity.addOrUpdateProperty("skin", "4");
+    entity.addOrUpdateProperty("body", "2");
+    entity.addOrUpdateProperty("frame", "10");
+    // GoldSrc body groups take precedence over the animation frame.
+    CHECK(entity.modelSpecification() == ModelSpecification{"models/gift.mdl", 4, 2});
+
+    entity.addOrUpdateProperty("body", "0");
+    CHECK(entity.modelSpecification() == ModelSpecification{"models/gift.mdl", 4, 10});
+
+    entity.addOrUpdateProperty("skin", "-3");
+    entity.addOrUpdateProperty("frame", "none");
+    CHECK(entity.modelSpecification() == ModelSpecification{"models/gift.mdl", 0, 0});
+  }
+
+  SECTION("modelSpecification keeps the indices bound by the definition")
+  {
+    const auto modelExpression =
+      el::parseExpression(el::ParseMode::Strict, R"({ model: model, frame: sequence })")
+        .value();
+
+    const auto definition = EntityDefinition{
+      "some_name",
+      Color{},
+      "",
+      {},
+      PointEntityDefinition{
+        vm::bbox3d{32.0},
+        ModelDefinition{modelExpression},
+        {},
+      },
+    };
+
+    auto entity = Entity{};
+    entity.setDefinition(&definition);
+    entity.addOrUpdateProperty("model", "models/gift.mdl");
+    entity.addOrUpdateProperty("sequence", "3");
+    entity.addOrUpdateProperty("skin", "4");
+    entity.addOrUpdateProperty("frame", "10");
+    CHECK(entity.modelSpecification() == ModelSpecification{"models/gift.mdl", 0, 3});
+  }
+
   SECTION("decalSpecification")
   {
     const auto decalExpression =
