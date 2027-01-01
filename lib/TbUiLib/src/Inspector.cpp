@@ -160,7 +160,7 @@ Inspector::Inspector(
     tr("Prefabs"),
     tr("Prefab collections"),
     "Inspector_NavigationPrefab",
-    "SpawnMaster.svg");
+    "InspectorPrefab.svg");
   navigationLayout->addStretch(1);
   navigationRail->setLayout(navigationLayout);
 

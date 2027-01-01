@@ -33,7 +33,11 @@ class MapStatus : public QWidget
   QTimer* m_refreshTimer = nullptr;
 
 public:
-  explicit MapStatus(QWidget* parent = nullptr);
+  /**
+   * The grid size and snap controls are only added when requested: a map window offers
+   * them on its toolbar, while the project workspace has no toolbar and keeps them here.
+   */
+  explicit MapStatus(bool withGridControls = false, QWidget* parent = nullptr);
   void setDocument(const std::shared_ptr<MapDocument>& document);
 
 private:

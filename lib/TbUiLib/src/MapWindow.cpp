@@ -1096,6 +1096,8 @@ MapWindow::MapWindow(
   updateActionState();
   updateUndoRedoActions();
   loadLastCompilationProfileName();
+  // The grid combo is created before the observers are connected.
+  updateToolBarWidgets();
 
   m_document->setTargetLogger(m_console);
 
@@ -1609,7 +1611,7 @@ void MapWindow::applyAutoSnapVerticesToInteger()
 
 void MapWindow::createStatusBar()
 {
-  auto* status = new MapStatus{this};
+  auto* status = new MapStatus{false, this};
   status->setDocument(m_document);
   auto* statusSurface = new QWidget{m_tools};
   auto* layout = new QHBoxLayout{statusSurface};
@@ -1694,6 +1696,8 @@ void MapWindow::documentWasLoaded()
   updateUndoRedoActions();
   updateRecentDocumentsMenu();
   loadLastCompilationProfileName();
+  // Loading a map replaces the grid, but does not report a grid change.
+  updateToolBarWidgets();
   PythonRuntime::instance().emitEvent("document_loaded", *this, false);
 }
 

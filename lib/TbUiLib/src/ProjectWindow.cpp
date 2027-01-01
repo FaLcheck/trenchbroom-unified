@@ -307,7 +307,8 @@ ProjectWindow::ProjectWindow(AppController& app, std::shared_ptr<ProjectSession>
   connect(
     contentTabs, &QTabWidget::currentChanged, contentView, &QComboBox::setCurrentIndex);
   m_tools->addContentControl(contentView);
-  m_status = new MapStatus{m_tools};
+  // The workspace has no map window toolbar, so its status bar carries the grid controls.
+  m_status = new MapStatus{true, m_tools};
   m_notifications = new QStatusBar{m_tools};
   m_notifications->setObjectName("WorkspaceNotifications");
   m_notifications->setSizeGripEnabled(false);

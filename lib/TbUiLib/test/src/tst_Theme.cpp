@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -209,7 +210,7 @@ TEST_CASE("Theme")
     CHECK(
       styleSheet
       == QStringLiteral("QWidget { color: #cccccc; background: #181818; "
-                        "image: url(:/controls/chevron-down-dark); }"));
+                        "image: url(:/controls/chevron-down-dark.svg); }"));
   }
 
   SECTION("expandThemeStyleSheet selects light control assets")
@@ -228,12 +229,12 @@ TEST_CASE("Theme")
     CHECK(
       styleSheet
       == QStringLiteral(
-        "QComboBox::down-arrow { image: url(:/controls/chevron-down-light); } "
+        "QComboBox::down-arrow { image: url(:/controls/chevron-down-light.svg); } "
         "QComboBox::down-arrow:disabled { image: "
-        "url(:/controls/chevron-down-disabled-light); } "
-        "QSpinBox::up-arrow { image: url(:/controls/chevron-up-light); } "
+        "url(:/controls/chevron-down-disabled-light.svg); } "
+        "QSpinBox::up-arrow { image: url(:/controls/chevron-up-light.svg); } "
         "QSpinBox::up-arrow:disabled { image: "
-        "url(:/controls/chevron-up-disabled-light); }"));
+        "url(:/controls/chevron-up-disabled-light.svg); }"));
   }
 
   SECTION("expandThemeStyleSheet selects tab close assets")
@@ -249,9 +250,9 @@ TEST_CASE("Theme")
     CHECK(
       darkStyleSheet
       == QStringLiteral(
-        "QTabBar::close-button { image: url(:/controls/tab-close-dark); } "
+        "QTabBar::close-button { image: url(:/controls/tab-close-dark.svg); } "
         "QTabBar::close-button:hover { image: "
-        "url(:/controls/tab-close-hover-dark); }"));
+        "url(:/controls/tab-close-hover-dark.svg); }"));
 
     const auto& lightTokens =
       builtInThemes.resolveTheme(QStringLiteral("builtin.light")).tokens;
@@ -263,9 +264,41 @@ TEST_CASE("Theme")
     CHECK(
       lightStyleSheet
       == QStringLiteral(
-        "QTabBar::close-button { image: url(:/controls/tab-close-light); } "
+        "QTabBar::close-button { image: url(:/controls/tab-close-light.svg); } "
         "QTabBar::close-button:hover { image: "
-        "url(:/controls/tab-close-hover-light); }"));
+        "url(:/controls/tab-close-hover-light.svg); }"));
+  }
+
+  SECTION("expanded control assets carry a file suffix")
+  {
+    // Qt resolves the image format of a resource from its suffix. An alias without one,
+    // such as ":/controls/chevron-down-light", cannot be decoded, so the stylesheet
+    // silently drops the arrow.
+    auto styleSheet = QStringLiteral(
+      "QComboBox::down-arrow { image: @tb-combo-arrow-image; } "
+      "QComboBox::down-arrow:disabled { image: @tb-combo-arrow-disabled-image; } "
+      "QSpinBox::up-arrow { image: @tb-spin-up-arrow-image; } "
+      "QSpinBox::up-arrow:disabled { image: @tb-spin-up-arrow-disabled-image; } "
+      "QTabBar::close-button { image: @tb-tab-close-image; } "
+      "QTabBar::close-button:hover { image: @tb-tab-close-hover-image; }");
+    auto error = QString{};
+    CHECK(expandThemeStyleSheet(
+      styleSheet, builtInThemes.resolveTheme(QStringLiteral("builtin.dark")).tokens, &error));
+    CHECK(error.isEmpty());
+
+    auto urls = std::vector<QString>{};
+    for (const auto& part : styleSheet.split(' ', Qt::SkipEmptyParts))
+    {
+      if (part.startsWith("url(:/controls/"))
+      {
+        urls.push_back(part.left(part.indexOf(')') + 1));
+      }
+    }
+    CHECK(urls.size() == 6);
+    for (const auto& url : urls)
+    {
+      CHECK(url.endsWith(".svg)"));
+    }
   }
 
   SECTION("expandThemeStyleSheet rejects unknown tokens without changing the input")

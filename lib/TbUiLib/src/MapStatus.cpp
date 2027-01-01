@@ -262,7 +262,7 @@ QString describeSelection(const mdl::Map& map)
 } // namespace
 
 
-MapStatus::MapStatus(QWidget* parent)
+MapStatus::MapStatus(const bool withGridControls, QWidget* parent)
   : QWidget{parent}
 {
   setObjectName("MapStatus");
@@ -272,38 +272,47 @@ MapStatus::MapStatus(QWidget* parent)
   m_label->setObjectName("MapWindow_StatusLabel");
   m_label->setMinimumWidth(0);
   m_label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  m_grid = new QComboBox{this};
-  m_grid->setObjectName("MapWindow_GridChoice");
-  m_grid->setProperty("tbControlRole", "compact");
-  m_grid->setToolTip(tr("Grid size"));
-  for (int i = mdl::Grid::MinSize; i <= mdl::Grid::MaxSize; ++i)
-    m_grid->addItem(tr("Grid %1").arg(QString::number(mdl::Grid::actualSize(i), 'g')), i);
-  m_snap = new QToolButton{this};
-  m_snap->setObjectName("MapWindow_SnapToggle");
-  m_snap->setProperty("tbControlRole", "compact");
-  m_snap->setText(tr("Snap"));
-  m_snap->setToolTip(tr("Snap to grid"));
-  m_snap->setCheckable(true);
+  if (withGridControls)
+  {
+    m_grid = new QComboBox{this};
+    m_grid->setObjectName("MapWindow_GridChoice");
+    m_grid->setProperty("tbControlRole", "compact");
+    m_grid->setToolTip(tr("Grid size"));
+    for (int i = mdl::Grid::MinSize; i <= mdl::Grid::MaxSize; ++i)
+      m_grid->addItem(tr("Grid %1").arg(QString::number(mdl::Grid::actualSize(i), 'g')), i);
+    m_snap = new QToolButton{this};
+    m_snap->setObjectName("MapWindow_SnapToggle");
+    m_snap->setProperty("tbControlRole", "compact");
+    m_snap->setText(tr("Snap"));
+    m_snap->setToolTip(tr("Snap to grid"));
+    m_snap->setCheckable(true);
+  }
   layout->addWidget(m_label, 1);
   layout->setSpacing(6);
   m_saveState = new QLabel{this};
   m_saveState->setObjectName("MapWindow_SaveState");
   layout->addWidget(m_saveState);
-  layout->addSpacing(8);
-  layout->addWidget(m_grid);
-  layout->addWidget(m_snap);
+  if (withGridControls)
+  {
+    layout->addSpacing(8);
+    layout->addWidget(m_grid);
+    layout->addWidget(m_snap);
+  }
   m_refreshTimer = new QTimer{this};
   m_refreshTimer->setSingleShot(true);
   m_refreshTimer->setInterval(100);
   connect(m_refreshTimer, &QTimer::timeout, this, &MapStatus::refresh);
-  connect(m_grid, &QComboBox::activated, this, [this](const int index) {
-    if (const auto document = m_document.lock())
-      document->map().grid().setSize(index + mdl::Grid::MinSize);
-  });
-  connect(m_snap, &QToolButton::clicked, this, [this]() {
-    if (const auto document = m_document.lock())
-      document->map().grid().toggleSnap();
-  });
+  if (m_grid)
+  {
+    connect(m_grid, &QComboBox::activated, this, [this](const int index) {
+      if (const auto document = m_document.lock())
+        document->map().grid().setSize(index + mdl::Grid::MinSize);
+    });
+    connect(m_snap, &QToolButton::clicked, this, [this]() {
+      if (const auto document = m_document.lock())
+        document->map().grid().toggleSnap();
+    });
+  }
   refresh();
 }
 
@@ -326,7 +335,9 @@ void MapStatus::setDocument(const std::shared_ptr<MapDocument>& document)
     m_connections += document->groupWasClosedNotifier.connect(delayed);
     m_connections += document->nodeVisibilityDidChangeNotifier.connect(delayed);
     m_connections += document->editorContextDidChangeNotifier.connect(delayed);
-    m_connections += document->gridDidChangeNotifier.connect([this]() { refresh(); });
+    if (m_grid)
+      m_connections +=
+        document->gridDidChangeNotifier.connect([this]() { refresh(); });
   }
   refresh();
 }
@@ -341,14 +352,20 @@ void MapStatus::refresh()
 {
   const auto document = m_document.lock();
   m_saveState->setVisible(document != nullptr);
-  m_grid->setEnabled(document != nullptr);
-  m_snap->setEnabled(document != nullptr);
+  if (m_grid)
+  {
+    m_grid->setEnabled(document != nullptr);
+    m_snap->setEnabled(document != nullptr);
+  }
   if (!document)
   {
     m_label->setText(tr("No active map"));
     m_label->setToolTip(m_label->text());
+  if (m_grid)
+  {
     m_grid->setCurrentIndex(-1);
     m_snap->setChecked(false);
+  }
     return;
   }
   const auto& map = document->map();
@@ -363,7 +380,10 @@ void MapStatus::refresh()
   m_saveState->setText(map.modified() ? tr("● Unsaved edits") : tr("✓ No pending edits"));
   m_label->setText(describeSelection(map));
   m_label->setToolTip(m_label->text());
-  m_grid->setCurrentIndex(map.grid().size() - mdl::Grid::MinSize);
-  m_snap->setChecked(map.grid().snap());
+  if (m_grid)
+  {
+    m_grid->setCurrentIndex(map.grid().size() - mdl::Grid::MinSize);
+    m_snap->setChecked(map.grid().snap());
+  }
 }
 } // namespace tb::ui

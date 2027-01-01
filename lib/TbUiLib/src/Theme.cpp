@@ -256,28 +256,28 @@ bool expandThemeStyleSheet(QString& styleSheet, const ThemeTokens& tokens, QStri
   const auto darkTheme = tokens.windowBackground.lightnessF() <= 0.5f;
   expanded.replace(
     QStringLiteral("@tb-combo-arrow-image"),
-    darkTheme ? QStringLiteral("url(:/controls/chevron-down-dark)")
-              : QStringLiteral("url(:/controls/chevron-down-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/chevron-down-dark.svg)")
+              : QStringLiteral("url(:/controls/chevron-down-light.svg)"));
   expanded.replace(
     QStringLiteral("@tb-combo-arrow-disabled-image"),
-    darkTheme ? QStringLiteral("url(:/controls/chevron-down-disabled-dark)")
-              : QStringLiteral("url(:/controls/chevron-down-disabled-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/chevron-down-disabled-dark.svg)")
+              : QStringLiteral("url(:/controls/chevron-down-disabled-light.svg)"));
   expanded.replace(
     QStringLiteral("@tb-spin-up-arrow-image"),
-    darkTheme ? QStringLiteral("url(:/controls/chevron-up-dark)")
-              : QStringLiteral("url(:/controls/chevron-up-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/chevron-up-dark.svg)")
+              : QStringLiteral("url(:/controls/chevron-up-light.svg)"));
   expanded.replace(
     QStringLiteral("@tb-spin-up-arrow-disabled-image"),
-    darkTheme ? QStringLiteral("url(:/controls/chevron-up-disabled-dark)")
-              : QStringLiteral("url(:/controls/chevron-up-disabled-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/chevron-up-disabled-dark.svg)")
+              : QStringLiteral("url(:/controls/chevron-up-disabled-light.svg)"));
   expanded.replace(
     QStringLiteral("@tb-tab-close-image"),
-    darkTheme ? QStringLiteral("url(:/controls/tab-close-dark)")
-              : QStringLiteral("url(:/controls/tab-close-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/tab-close-dark.svg)")
+              : QStringLiteral("url(:/controls/tab-close-light.svg)"));
   expanded.replace(
     QStringLiteral("@tb-tab-close-hover-image"),
-    darkTheme ? QStringLiteral("url(:/controls/tab-close-hover-dark)")
-              : QStringLiteral("url(:/controls/tab-close-hover-light)"));
+    darkTheme ? QStringLiteral("url(:/controls/tab-close-hover-dark.svg)")
+              : QStringLiteral("url(:/controls/tab-close-hover-light.svg)"));
 
   const auto unknownTokenExpression =
     QRegularExpression{QStringLiteral(R"(@tb-[a-z0-9-]+)")};

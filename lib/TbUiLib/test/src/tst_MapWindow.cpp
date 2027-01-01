@@ -38,6 +38,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSplitter>
+#include <QToolBar>
 #include <QStatusBar>
 #include <QStyleOptionViewItem>
 #include <QTextEdit>
@@ -709,18 +710,24 @@ TEST_CASE("MapWindow")
     REQUIRE(infoPanelSurface != nullptr);
     REQUIRE(inspectorSurface != nullptr);
 
+    // The grid size control lives on the toolbar; the status bar only reports state and
+    // carries no grid or snap controls.
     auto* gridChoice = window.findChild<QComboBox*>("MapWindow_GridChoice");
-    auto* snapToggle = window.findChild<QToolButton*>("MapWindow_SnapToggle");
     REQUIRE(gridChoice != nullptr);
-    REQUIRE(snapToggle != nullptr);
-    CHECK(gridChoice->parentWidget() == window.findChild<MapStatus*>());
-    CHECK(window.findChild<WorkspaceToolPanel*>()->isAncestorOf(gridChoice));
-    CHECK(snapToggle->parentWidget() == window.findChild<MapStatus*>());
-    CHECK(snapToggle->isChecked() == window.document().map().grid().snap());
-
-    QTest::mouseClick(snapToggle, Qt::LeftButton);
-    CHECK_FALSE(window.document().map().grid().snap());
-    CHECK_FALSE(snapToggle->isChecked());
+    auto* toolBar = window.findChild<QToolBar*>("MapWindowToolBar");
+    REQUIRE(toolBar != nullptr);
+    CHECK(toolBar->isAncestorOf(gridChoice));
+    auto* status = window.findChild<MapStatus*>();
+    REQUIRE(status != nullptr);
+    CHECK(status->findChild<QComboBox*>() == nullptr);
+    CHECK(status->findChild<QToolButton*>() == nullptr);
+    CHECK(window.findChild<QToolButton*>("MapWindow_SnapToggle") == nullptr);
+    CHECK(
+      gridChoice->currentIndex()
+      == window.document().map().grid().size() - mdl::Grid::MinSize);
+    QMetaObject::invokeMethod(
+      gridChoice, "activated", Q_ARG(int, 3 - mdl::Grid::MinSize));
+    CHECK(window.document().map().grid().size() == 3);
 
     auto* tools = window.findChild<WorkspaceToolPanel*>();
     REQUIRE(tools);
@@ -738,6 +745,68 @@ TEST_CASE("MapWindow")
     CHECK(inspectorSurface->isHidden() != inspectorWasHidden);
     window.toggleInspector();
     CHECK(inspectorSurface->isHidden() == inspectorWasHidden);
+  }
+
+  SECTION("double clicking map objects keeps the editor alive")
+  {
+    auto& map = window.document().map();
+    auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+    const auto cubeAt = [&](const double x, const double y) {
+      return builder.createCuboid(
+        vm::bbox3d{
+          vm::vec3d{x - 32.0, y - 32.0, -32.0}, vm::vec3d{x + 32.0, y + 32.0, 32.0}},
+        "test")
+             | kdl::value();
+    };
+    auto* worldBrush = new mdl::BrushNode{cubeAt(0.0, 0.0)};
+    auto* wallBrush = new mdl::BrushNode{cubeAt(256.0, 0.0)};
+    auto* wall = new mdl::EntityNode{mdl::Entity{{{"classname", "func_wall"}}}};
+    auto* groupBrush = new mdl::BrushNode{cubeAt(-256.0, 0.0)};
+    auto* group = new mdl::GroupNode{mdl::Group{"group"}};
+    auto* layer = map.worldNode().defaultLayer();
+    mdl::addNodes(map, {{layer, {worldBrush, wall, group}}});
+    mdl::addNodes(map, {{wall, {wallBrush}}, {group, {groupBrush}}});
+
+    window.resize(1400, 1000);
+    window.show();
+    QApplication::processEvents();
+    auto* view = window.findChild<MapView3D*>();
+    REQUIRE(view);
+    // The first click only activates the view container.
+    QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->rect().center());
+    QApplication::processEvents();
+
+    for (const auto showLightmap : {false, true})
+    {
+      setPref(Preferences::ShowLightmap, showLightmap);
+      for (auto* target : std::vector<mdl::Node*>{worldBrush, wallBrush, groupBrush})
+      {
+        CAPTURE(target->name(), showLightmap);
+        mdl::selectNodes(map, {target});
+        window.focusCameraOnSelection(false);
+        mdl::deselectAll(map);
+        for (auto i = 0; i < 5; ++i)
+        {
+          QApplication::processEvents();
+          QTest::qWait(20);
+        }
+        view->grabFramebuffer();
+
+        QTest::mouseDClick(view, Qt::LeftButton, Qt::NoModifier, view->rect().center());
+        QApplication::processEvents();
+        view->grabFramebuffer();
+        QApplication::processEvents();
+        // The double click selects whole objects, never faces, and leaves every hit
+        // object alive; a closed group is opened instead of selected.
+        CHECK(map.selection().brushFaces.empty());
+        for (const auto* node : map.selection().nodes)
+        {
+          CHECK(node->parent() != nullptr);
+        }
+        mdl::deselectAll(map);
+        QApplication::processEvents();
+      }
+    }
   }
 
   SECTION("switches to the supporting Assets surface")

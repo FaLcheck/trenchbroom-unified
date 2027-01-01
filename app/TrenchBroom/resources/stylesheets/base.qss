@@ -390,17 +390,19 @@ QToolButton[tbControlRole="overlay"] {
   border-color: @tb-border;
   border-radius: 4px;
   min-height: 22px;
-  padding: 2px 6px;
+  /* The right padding reserves the menu arrow zone, so the label keeps the same guard
+     field in split buttons and in instant-popup buttons. */
+  padding: 2px 21px 2px 6px;
 }
 
+/* An instant popup button draws its arrow through the menu indicator; give it the same
+   zone and the same chevron as the split menu button. */
 QToolButton[tbControlRole="overlay"]::menu-indicator {
   subcontrol-origin: border;
   subcontrol-position: right center;
-}
-
-/* Reserve the split menu area when Qt lays out the button label. */
-QToolButton[tbControlRole="overlay"][popupMode="1"] {
-  padding-right: 21px;
+  width: 18px;
+  height: 12px;
+  image: @tb-combo-arrow-image;
 }
 
 QToolButton[tbControlRole="overlay"]::menu-button {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Prefab collections: a house made of a triangular roof and a square body. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g fill="none" stroke="#3f3f3f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="3,11 12,3 21,11"/>
+    <rect x="6" y="11" width="12" height="10"/>
+  </g>
+</svg>
