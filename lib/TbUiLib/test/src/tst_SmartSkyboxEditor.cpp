@@ -105,8 +105,9 @@ TEST_CASE("SmartSkyboxEditor")
     CHECK(list->isWrapping());
     CHECK(list->uniformItemSizes());
     CHECK(list->iconSize() == QSize{70, 36});
-    CHECK(list->gridSize() == QSize{172, 52});
-    CHECK(list->itemDelegate()->sizeHint({}, {}) == QSize{172, 52});
+    CHECK(list->gridSize() == QSize{104, 66});
+    // Each cell shows the preview with its file name centered underneath.
+    CHECK(list->itemDelegate()->sizeHint({}, {}) == QSize{104, 66});
     CHECK(refreshButton->text().isEmpty());
     CHECK(refreshButton->toolTip() == "Refresh skyboxes");
   }
