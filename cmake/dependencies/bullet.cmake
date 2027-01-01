@@ -1,11 +1,15 @@
 # Bullet Physics (ReyondBroom port): used by the Settle tool for rigid-body
 # brush placement simulation. Fetched with CPM like every other dependency.
 # Bullet's bundled examples/demos/tests and GL dependencies are not needed.
+#
+# The upstream repository was rewritten as Bullet 4 and no longer carries the 3.25 tag
+# or its history, so the 3.25 release is fetched from the Robotics Library fork, which
+# still has it.
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 set(_tb_saved_build_shared_libs ${BUILD_SHARED_LIBS})
 set(BUILD_SHARED_LIBS OFF)
 CPMAddPackage(
-  URI "gh:bulletphysics/bullet3#3.25"
+  URI "gh:roboticslibrary/bullet3#3.25"
   OPTIONS
     "BUILD_BULLET2 ON"
     "BUILD_BULLET3 OFF"
