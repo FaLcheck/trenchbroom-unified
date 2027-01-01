@@ -160,7 +160,7 @@ gl::Material makeMaterial(const std::string& name, const GoldSrcStudioTexture& t
 gl::Material makeFallbackMaterial(const std::string& name)
 {
   auto buffer = gl::TextureBuffer{4};
-  std::fill(buffer.data(), buffer.data() + buffer.size(), 0xFF);
+  std::fill(buffer.data(), buffer.data() + buffer.size(), std::uint8_t{0xFF});
   auto modelTexture = gl::Texture{
     1,
     1,
